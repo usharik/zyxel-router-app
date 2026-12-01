@@ -95,6 +95,8 @@ class RouterViewModelTest {
         override fun reboot() = Unit
         override fun logout() { logouts.incrementAndGet() }
         override fun close() { closed = true }
+        @Volatile var trace: RequestTrace? = null
+        override val lastRequest get() = trace
     }
 
     private val router = FakeRouter()
@@ -109,6 +111,9 @@ class RouterViewModelTest {
 
     private val network = FakeDiscovery()
 
+    /** Сеть телефона, которую видит экран входа; по умолчанию неизвестна — адрес не подменяется. */
+    @Volatile private var phoneNet = NetworkContext.UNKNOWN
+
     private fun prefs(name: String) = app.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     @Before fun clean() {
@@ -119,7 +124,7 @@ class RouterViewModelTest {
 
     private fun onMain(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
 
-    private fun createViewModel() = onMain { vm = RouterViewModel(app, network) { _, pins -> router.also { it.pins = pins } } }
+    private fun createViewModel() = onMain { vm = RouterViewModel(app, discovery = network, network = { phoneNet }) { _, pins -> router.also { it.pins = pins } } }
 
     private fun waitFor(message: String, condition: (UiState) -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
@@ -451,5 +456,95 @@ class RouterViewModelTest {
         Thread.sleep(2_500)
         assertEquals(DiscoveryStatus.Idle, vm.state.value.discovery)
         assertTrue(vm.state.value.identities.isEmpty())
+    }
+
+    private fun submit(password: String = "secret") = onMain { vm.edit { it.copy(address = host, password = password) }; vm.submitLogin() }
+
+    @Test fun refusedDataRightAfterLoginIsNotSessionExpired() {
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        router.snapshotError = RouterException.SessionExpired   // пароль принят, данные — 403
+        router.trace = RequestTrace("dal:cardpage_status", 403)
+        submit()
+        waitFor("ошибка") { it.error != null && !it.busy }
+        val res = app.resources
+        assertEquals(routerErrorText(res, RouterException.DataRefused(403)), vm.state.value.error)
+        assertEquals(Phase.LOGIN, vm.state.value.phase)
+        val deadline = System.currentTimeMillis() + 5_000
+        while (router.logouts.get() == 0 && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertEquals("открытая сессия закрыта на роутере", 1, router.logouts.get())
+        assertEquals("пароль не стёрт: он верный", "secret", vm.state.value.password)
+    }
+
+    @Test fun repeatedRefusalsPauseSignIn() {
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        router.loginError = RouterException.LoginRejected("HTTP 500")
+        repeat(2) {
+            submit()
+            waitFor("отказ ${it + 1}") { s -> s.error != null && !s.busy && router.logins.get() == it + 1 }
+            assertEquals("первые отказы без паузы", 0L, vm.state.value.loginRetryAt)
+        }
+        submit()
+        waitFor("третий отказ") { it.error != null && !it.busy && router.logins.get() == 3 }
+        val until = vm.state.value.loginRetryAt
+        assertTrue("пауза после третьего отказа", until > android.os.SystemClock.elapsedRealtime() + 8_000)
+        submit()
+        Thread.sleep(300)
+        assertEquals("во время паузы вход не отправляется", 3, router.logins.get())
+        assertFalse(vm.state.value.busy)
+    }
+
+    @Test fun unreachableRouterReceivesNoCooldownAndSuggestsPhoneRouter() {
+        phoneNet = NetworkContext(LinkKind.WIFI, "192.168.0.1")
+        CredentialStore(app).address = host   // адрес уже сохранён: при запуске не подменяется
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        assertEquals(host, vm.state.value.address)
+        router.loginError = RouterException.Unreachable
+        repeat(4) {
+            submit()
+            waitFor("ошибка ${it + 1}") { s -> s.error != null && !s.busy && router.logins.get() == it + 1 }
+        }
+        assertEquals("пароль не отправлялся — паузы нет", 0L, vm.state.value.loginRetryAt)
+        waitFor("подсказка") { it.hint != null }
+        assertEquals(UnreachableHint.OtherAddress("192.168.0.1"), vm.state.value.hint)
+        onMain { vm.useGatewayAddress() }
+        assertEquals("192.168.0.1", vm.state.value.address)
+        assertNull(vm.state.value.hint)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test fun firstLaunchUsesPhoneRouterAddress() {
+        phoneNet = NetworkContext(LinkKind.WIFI, "10.0.0.138")
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        assertEquals("10.0.0.138", vm.state.value.address)
+    }
+
+    @Test fun savedAddressIsNotReplacedByGateway() {
+        phoneNet = NetworkContext(LinkKind.WIFI, "10.0.0.138")
+        CredentialStore(app).address = "192.168.1.1"
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        assertEquals("192.168.1.1", vm.state.value.address)
+    }
+
+    @Test fun successResetsRefusalCount() {
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        router.loginError = RouterException.InvalidCredentials
+        repeat(2) {
+            submit()
+            waitFor("отказ ${it + 1}") { s -> s.error != null && !s.busy && router.logins.get() == it + 1 }
+        }
+        router.loginError = null
+        submit()
+        waitFor("вход") { it.phase == Phase.MAIN }
+        onMain { vm.logout() }
+        router.loginError = RouterException.InvalidCredentials
+        submit()
+        waitFor("отказ после удачного входа") { it.error != null && !it.busy && router.logins.get() == 4 }
+        assertEquals("счёт начат заново", 0L, vm.state.value.loginRetryAt)
     }
 }

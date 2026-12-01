@@ -18,6 +18,8 @@ class CredentialStore(context: Context) {
     var address: String
         get() = prefs.getString("address", "192.168.1.1")!!
         set(value) = prefs.edit { putString("address", value) }
+    /** Адрес уже вводили или входили по нему; иначе экран входа может подставить шлюз сети телефона. */
+    val hasAddress: Boolean get() = prefs.contains("address")
     var username: String
         get() = prefs.getString("username", "admin")!!
         set(value) = prefs.edit { putString("username", value) }

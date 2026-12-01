@@ -368,4 +368,12 @@
     <string name="block_confirm_title">Zablokovat internet pro %1$s?</string>
     <string name="block_confirm_text">Zařízení zůstane v domácí síti, ale do internetu se nedostane, dokud blokování nezrušíte zde nebo v nastavení routeru.</string>
     <string name="err_device_not_found">Zařízení už v seznamu routeru není; obnovte seznam.</string>
+    <string name="err_data_refused">Router přijal heslo, ale odmítá poskytnout data (HTTP %1$d). Zavřete webovou stránku routeru v prohlížeči a dalších aplikacích, minutu počkejte a zkuste to znovu. Pokud se to opakuje, tento model routeru zatím nemusí být podporován.</string>
+    <string name="hint_no_wifi">Telefon není připojen k Wi-Fi. Připojte se k síti Wi-Fi routeru Zyxel a zkuste to znovu.</string>
+    <string name="hint_vpn">Je zapnutá VPN. Může posílat požadavky na router do tunelu: vypněte VPN a zkuste to znovu.</string>
+    <string name="hint_other_address">Telefon je připojen k routeru na adrese %1$s, ne na adrese výše.</string>
+    <string name="hint_use_address">Použít %1$s</string>
+    <string name="hint_not_responding">Router na adrese %1$s neodpovídá přes HTTPS. Aplikace funguje jen s routery Zyxel, jejichž webové rozhraní se otevírá na https://%1$s. Ověřte to v prohlížeči.</string>
+    <string name="hint_generic">Zkontrolujte, že je telefon připojen k Wi-Fi vašeho routeru a adresa odpovídá štítku na routeru (často 192.168.1.1).</string>
+    <string name="login_retry_in">Znovu za %1$d s</string>
 </resources>

@@ -356,4 +356,12 @@
     <string name="block_confirm_title">Block internet for %1$s?</string>
     <string name="block_confirm_text">The device stays on your home network but can’t reach the internet until you unblock it here or in the router settings.</string>
     <string name="err_device_not_found">The device is no longer in the router’s list; refresh.</string>
+    <string name="err_data_refused">The router accepted the password but refused to show data (HTTP %1$d). Close the router\'s web page in your browser and other apps, wait a minute and try again. If it keeps happening, your router model may not be supported yet.</string>
+    <string name="hint_no_wifi">Your phone is not connected to Wi-Fi. Connect to your Zyxel router\'s Wi-Fi network and try again.</string>
+    <string name="hint_vpn">A VPN is on. It can send requests to the router into the tunnel: turn the VPN off and try again.</string>
+    <string name="hint_other_address">Your phone is connected to a router at %1$s, not at the address above.</string>
+    <string name="hint_use_address">Use %1$s</string>
+    <string name="hint_not_responding">The router at %1$s does not answer over HTTPS. The app works only with Zyxel routers whose web interface opens at https://%1$s. Check it in a browser.</string>
+    <string name="hint_generic">Check that the phone is connected to your router\'s Wi-Fi and the address matches the one on the router\'s label (often 192.168.1.1).</string>
+    <string name="login_retry_in">Try again in %1$d s</string>
 </resources>

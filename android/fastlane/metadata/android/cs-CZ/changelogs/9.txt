@@ -1,0 +1,1 @@
+Snazší první připojení: aplikace nabídne adresu routeru, ke kterému je telefon připojen, a pokud router není dostupný, vysvětlí proč (chybí Wi-Fi, zapnutá VPN, jiná adresa) a nabídne opravu jedním klepnutím. Srozumitelná zpráva, když router přijme heslo, ale odmítne poskytnout data, a krátká pauza po několika neúspěšných přihlášeních za sebou, aby router nezablokoval přihlášení.

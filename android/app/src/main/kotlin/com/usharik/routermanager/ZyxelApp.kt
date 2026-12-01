@@ -15,6 +15,9 @@ class ZyxelApp : Application() {
      */
     @Volatile var connectRouter: (address: String, pins: CertificatePins) -> RouterApi = ::RouterClient
 
+    /** Сеть телефона для экрана входа; тесты подменяют, чтобы шлюз эмулятора не менял адрес по умолчанию. */
+    @Volatile var network: () -> NetworkContext = { currentNetwork(this) }
+
     override fun onCreate() {
         super.onCreate()
         Telemetry.install(FirebaseSink.create(this))

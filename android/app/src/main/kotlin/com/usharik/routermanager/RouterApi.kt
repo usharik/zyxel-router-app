@@ -13,6 +13,12 @@ enum class LoginStep { CONNECTING, SIGNING_IN, LOADING }
 /** Сколько разделов читает [RouterApi.routing]: экран показывает «прочитано N из …». */
 const val ROUTING_PARTS = 4
 
+/**
+ * Последний запрос к роутеру для разбора неудачного входа в аналитике: какой адрес API, HTTP-код (0 — ответа не было)
+ * и вид сетевой ошибки. Без адресов, тел и текстов роутера.
+ */
+data class RequestTrace(val endpoint: String, val status: Int, val ioError: String = "")
+
 interface RouterApi {
     /** Растёт при каждом входе: параллельные восстановления сессии не входят повторно. */
     val sessionGeneration: Int
@@ -42,6 +48,10 @@ interface RouterApi {
     fun logout()
     /** Закрывает клиента сразу, без сети: незавершённые запросы больше не входят заново. */
     fun close() {}
+    /** Последний запрос (см. [RequestTrace]); null — запросов не было или реализация их не учитывает. */
+    val lastRequest: RequestTrace? get() = null
+    /** Модель из последнего ответа `getBasicInformation`; пусто — не ответил или ответил не роутер Zyxel. */
+    val routerModel: String get() = ""
 }
 
 /**

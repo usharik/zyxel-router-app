@@ -356,4 +356,12 @@
     <string name="block_confirm_title">Internet für %1$s sperren?</string>
     <string name="block_confirm_text">Das Gerät bleibt im Heimnetz, erreicht aber das Internet nicht, bis Sie die Sperre hier oder in den Router-Einstellungen aufheben.</string>
     <string name="err_device_not_found">Das Gerät ist nicht mehr in der Liste des Routers; aktualisieren Sie die Liste.</string>
+    <string name="err_data_refused">Der Router hat das Passwort angenommen, gibt aber keine Daten heraus (HTTP %1$d). Schließen Sie die Weboberfläche des Routers im Browser und in anderen Apps, warten Sie eine Minute und versuchen Sie es erneut. Wenn es sich wiederholt, wird dieses Routermodell möglicherweise noch nicht unterstützt.</string>
+    <string name="hint_no_wifi">Das Telefon ist nicht mit WLAN verbunden. Verbinden Sie sich mit dem WLAN Ihres Zyxel-Routers und versuchen Sie es erneut.</string>
+    <string name="hint_vpn">Ein VPN ist aktiv. Es kann Anfragen an den Router in den Tunnel umleiten: Schalten Sie das VPN aus und versuchen Sie es erneut.</string>
+    <string name="hint_other_address">Das Telefon ist mit einem Router unter %1$s verbunden, nicht unter der Adresse oben.</string>
+    <string name="hint_use_address">%1$s verwenden</string>
+    <string name="hint_not_responding">Der Router unter %1$s antwortet nicht über HTTPS. Die App funktioniert nur mit Zyxel-Routern, deren Weboberfläche unter https://%1$s erreichbar ist. Prüfen Sie das im Browser.</string>
+    <string name="hint_generic">Prüfen Sie, ob das Telefon mit dem WLAN Ihres Routers verbunden ist und die Adresse mit dem Aufkleber am Router übereinstimmt (oft 192.168.1.1).</string>
+    <string name="login_retry_in">Erneut in %1$d s</string>
 </resources>

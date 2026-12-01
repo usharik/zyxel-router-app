@@ -66,6 +66,7 @@ internal fun loginFailureReason(e: Throwable): String = when (e) {
     is RouterException.TooManySessions -> "too_many_sessions"
     is RouterException.BadLoginData -> "bad_login_data"
     is RouterException.LoginRejected -> "login_rejected"
+    is RouterException.DataRefused -> "data_refused"
     is RouterException -> "failed"
     else -> "unexpected"
 }

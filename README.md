@@ -364,3 +364,32 @@ PUT /cgi-bin/DAL?oid=lanhosts
   и иконка не меняются. Через 3 с после блокировки у устройства пропадают ping 1.1.1.1/8.8.8.8 и HTTPS, а роутер
   и DNS (через роутер) отвечают. Через 3 с после снятия всё восстанавливается.
   `ROUTER_BLOCK_SET=1|0` вместе с `ROUTER_BLOCK` в `routerprobe` только ставит значение, без возврата.
+
+## Версия 1.5.1: разбор неудачных входов (2026-12-01)
+
+Повод — первый день в Play (30.11): из 16 человек 8 удалили приложение, и 7 из них так и не вошли. Пятерым
+роутер был недоступен, у одного 107 раз подряд был «session_expired» (ручные повторы «Войти»: пароль принят,
+а первое чтение данных — HTTP 401/403/504).
+
+- **Отказ в данных сразу после входа** — отдельная ошибка `RouterException.DataRefused(status)` вместо
+  «сессия истекла»: повторный вход её не исправит. Открытая сессия закрывается (`logout`), чтобы не занимать
+  место на роутере. Пароль не стирается.
+- **Пауза после отказов подряд** (`loginCooldownMs`, `countsTowardsCooldown`): первые два — без паузы, третий —
+  10 с, четвёртый — 30 с, дальше 60 с. Кнопка «Войти» показывает обратный отсчёт. Считаются только отказы после
+  отправки пароля; «недоступен» и смена сертификата паузу не включают. Удачный вход сбрасывает счёт.
+- **Подсказки к «роутер недоступен»** (`NetworkContext.kt`, `unreachableHint`): нет Wi-Fi, включён VPN,
+  телефон подключён к роутеру по другому адресу (кнопка «Использовать <шлюз>»), роутер телефона не отвечает
+  по HTTPS. Шлюз берётся из `LinkProperties` сети Wi-Fi/Ethernet, без новых разрешений.
+- **Первый запуск**: если адрес ещё ни разу не сохранялся (не было удачного входа), вместо 192.168.1.1
+  подставляется шлюз сети телефона (событие `address_from_gateway`).
+- **Аналитика `login_failed`**: кроме `reason` и `phase` — `step` (connecting/signing_in/loading), `endpoint`
+  (имя запроса API: `getBasicInformation`, `UserLogin`, `dal:cardpage_status`), `http` (0 — ответа не было),
+  `io` (timeout, refused, no_route, net_unreachable, tls_handshake, …), `model` (из `getBasicInformation`,
+  иначе unknown), `net` (wifi/cellular/vpn/none…), `gateway` (same/differs/unknown), `default_address`,
+  `attempt` (неудач подряд), `detail` (для login_rejected), `cooldown_s`, `hint`. Адресов в событиях нет.
+  Новые события: `gateway_address_used`, `address_from_gateway`; у `login_succeeded` — `after_failures`.
+- macOS не менялся.
+
+Тесты: `LoginTroubleTest` (JVM), `RouterClientProtocolTest.unreachableWhenNothingListens` и
+`refusedDataAfterLoginIsTraced` (мок-роутер), `RouterViewModelTest` — отказ в данных, пауза, подсказка
+с адресом шлюза, подстановка шлюза при первом запуске.

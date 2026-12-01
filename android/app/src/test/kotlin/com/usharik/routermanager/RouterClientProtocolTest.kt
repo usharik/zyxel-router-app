@@ -229,6 +229,21 @@ class RouterClientProtocolTest {
 
     @Test fun unreachableWhenNothingListens() {
         val free = ServerSocket(0).use { it.localPort }
-        assertThrows(RouterException.Unreachable::class.java) { RouterClient("127.0.0.1:$free", pins).basicInfo() }
+        val c = RouterClient("127.0.0.1:$free", pins)
+        assertThrows(RouterException.Unreachable::class.java) { c.basicInfo() }
+        // Для аналитики: какой запрос, ответа не было, соединение отвергнуто (по адресу никто не слушает).
+        val trace = c.lastRequest!!
+        assertEquals("getBasicInformation", trace.endpoint)
+        assertEquals(0, trace.status)
+        assertTrue("вид ошибки: ${trace.ioError}", trace.ioError == "refused" || trace.ioError == "connect")
+        assertEquals("", c.routerModel)
+    }
+
+    @Test fun refusedDataAfterLoginIsTraced() {
+        val c = signedIn()
+        assertEquals("модель из getBasicInformation", "VMG8623-T50B", c.routerModel)
+        control("/__test/config", """{"status":{"cardpage_status":403}}""")
+        assertThrows(RouterException.SessionExpired::class.java) { c.snapshot() }
+        assertEquals(RequestTrace("dal:cardpage_status", 403), c.lastRequest)
     }
 }

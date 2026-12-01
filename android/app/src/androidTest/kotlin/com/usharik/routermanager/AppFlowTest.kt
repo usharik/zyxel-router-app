@@ -37,6 +37,7 @@ class AppFlowTest {
     @Before fun launch() {
         listOf("router", "devices").forEach { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
         app.connectRouter = { _, _ -> DemoRouter() }
+        app.network = { NetworkContext.UNKNOWN }   // шлюз эмулятора не должен подменять адрес по умолчанию
         app.ads.consent.formsEnabled = false
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
@@ -44,6 +45,7 @@ class AppFlowTest {
     @After fun close() {
         scenario?.close()
         app.connectRouter = ::RouterClient
+        app.network = { currentNetwork(app) }
         app.ads.consent.formsEnabled = true
     }
 

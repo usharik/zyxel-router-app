@@ -115,7 +115,7 @@ internal fun <T> withSessionRecovery(retry: Boolean, relogin: () -> Unit, block:
 internal fun isLoginFailure(e: RouterException): Boolean = when (e) {
     is RouterException.InvalidCredentials, is RouterException.Locked, is RouterException.CertificateChanged,
     is RouterException.LoginRejected, is RouterException.TooManySessions, is RouterException.DuplicateSession,
-    is RouterException.BadLoginData, is RouterException.LoginUnreadable -> true
+    is RouterException.BadLoginData, is RouterException.LoginUnreadable, is RouterException.DataRefused -> true
     else -> false
 }
 

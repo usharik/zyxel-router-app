@@ -48,7 +48,7 @@ sealed interface DiscoveryStatus {
 
 data class UiState(
     val phase: Phase = Phase.STARTING,
-    val address: String = "192.168.1.1",
+    val address: String = DEFAULT_ADDRESS,
     val username: String = "admin",
     val password: String = "",
     val remember: Boolean = true,
@@ -95,6 +95,10 @@ data class UiState(
     val certificateFingerprint: String? = null,
     /** Встроенные данные без сети ([DemoRouter]). */
     val demo: Boolean = false,
+    /** Подсказка к ошибке «роутер недоступен»: что проверить, или другой адрес роутера, к которому подключён телефон. */
+    val hint: UnreachableHint? = null,
+    /** До какого момента ([android.os.SystemClock.elapsedRealtime]) вход недоступен после нескольких отказов подряд; 0 — доступен. */
+    val loginRetryAt: Long = 0,
 )
 
 /**
@@ -107,9 +111,14 @@ private const val REBOOT_WAIT_MS = 180_000L
  */
 internal const val LOG_POLL_MS = 5 * 60_000L
 
+/** Адрес роутера по умолчанию (VMG8623 и большинство Zyxel). */
+internal const val DEFAULT_ADDRESS = "192.168.1.1"
+
 class RouterViewModel(
     app: Application,
     private val discovery: LocalDiscovery = NetworkDiscovery(app),
+    /** Сеть телефона: подсказки к ошибке входа, адрес по умолчанию и аналитика. Вызывается не на главном потоке. */
+    private val network: () -> NetworkContext = { (app as? ZyxelApp)?.network?.invoke() ?: currentNetwork(app) },
     private val connect: (address: String, pins: CertificatePins) -> RouterApi,
 ) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, connect = ::RouterClient)
@@ -150,6 +159,10 @@ class RouterViewModel(
     private var loginAttempt = 0
     /** Клиент идущего входа — чтобы «Отмена» могла его закрыть. */
     private var pendingLogin: RouterApi? = null
+    /** Отказов роутера во входе подряд (см. [countsTowardsCooldown]): от них зависит пауза перед следующим входом. Главный поток. */
+    private var refusedLogins = 0
+    /** Неудачных входов подряд любого рода — для аналитики. Главный поток. */
+    private var failedLogins = 0
     /**
      * Записи родительского контроля идут по одной: профили адресуются по Index, и запись, вклинившаяся между
      * удалением и перечитыванием списка, могла бы попасть в другой профиль.
@@ -411,6 +424,14 @@ class RouterViewModel(
 
     init {
         viewModelScope.launch {
+            // Первый запуск: роутер, к которому подключён телефон, вероятнее адреса по умолчанию (у многих 192.168.0.1 или 10.0.0.1).
+            if (!store.hasAddress) {
+                val gateway = withContext(Dispatchers.IO) { network().gateway }
+                if (gateway != null && gateway != state.value.address && state.value.phase == Phase.STARTING) {
+                    state.update { it.copy(address = gateway) }
+                    Telemetry.event("address_from_gateway")
+                }
+            }
             probe()
             val saved = withContext(Dispatchers.IO) { store.readPassword() }
             val known = store.pins.get(RouterClient.hostOf(state.value.address)) != null
@@ -431,8 +452,16 @@ class RouterViewModel(
 
     fun setAddress(value: String) {
         if (state.value.busy) return   // адрес входа, который уже идёт, менять нельзя: история и сведения легли бы не туда
-        state.update { it.copy(address = value, certificateFingerprint = null) }
+        state.update { it.copy(address = value, certificateFingerprint = null, hint = (it.hint as? UnreachableHint.OtherAddress)?.takeIf { h -> h.gateway != value.trim() }) }
         probe(debounceMs = 700)
+    }
+
+    /** Кнопка в подсказке: подставить адрес роутера, к которому подключён телефон. */
+    fun useGatewayAddress() {
+        val gateway = (state.value.hint as? UnreachableHint.OtherAddress)?.gateway ?: return
+        Telemetry.event("gateway_address_used")
+        setAddress(gateway)
+        state.update { it.copy(hint = null, error = null) }
     }
 
     private var probeJob: Job? = null
@@ -458,7 +487,7 @@ class RouterViewModel(
     suspend fun login() {
         val s = state.value
         val attempt = ++loginAttempt
-        state.update { it.copy(busy = true, error = null, certificateFingerprint = null, loginStep = LoginStep.CONNECTING) }
+        state.update { it.copy(busy = true, error = null, hint = null, certificateFingerprint = null, loginStep = LoginStep.CONNECTING) }
         var c: RouterApi? = null
         // Отменённый вход доходит до конца в фоне (блокирующий запрос не прервать) — его результат не нужен,
         // а сессию, если роутер успел её открыть, закрываем, чтобы не занимать место для следующего входа.
@@ -492,17 +521,24 @@ class RouterViewModel(
             if (attempt != loginAttempt) return abandonedAfterSave(client)
             startSession(client, snapshot, demo = false)
             Telemetry.router(snapshot.model, snapshot.firmware)
-            Telemetry.event("login_succeeded", mapOf("devices" to snapshot.devices.count { it.online }, "remembered" to if (s.remember) "yes" else "no"))
+            Telemetry.event("login_succeeded", mapOf("devices" to snapshot.devices.count { it.online }, "remembered" to if (s.remember) "yes" else "no", "after_failures" to failedLogins))
+            refusedLogins = 0
+            failedLogins = 0
+            state.update { it.copy(loginRetryAt = 0) }
         } catch (e: RouterException) {
             if (abandoned()) return
             pendingLogin = null
-            loginFailed(e)
+            // Истёкшая сессия посреди входа — это отказ в данных сразу после принятого пароля (HTTP 401/403/504):
+            // новый вход его не исправит. Открытую сессию закрываем, чтобы она не заняла место на роутере.
+            val failure = if (e is RouterException.SessionExpired) RouterException.DataRefused(c?.lastRequest?.status ?: 0) else e
+            if (failure is RouterException.DataRefused) c?.let { opened -> viewModelScope.launch(Dispatchers.IO) { runCatching { opened.logout() } } }
+            loginFailed(failure, c)
         } catch (e: Exception) {
             if (abandoned()) return
             pendingLogin = null
             // Keystore или разбор RSA-ключа могут бросить не-RouterException — не роняем приложение.
             Telemetry.error("login", e)
-            loginFailed(RouterException.BadLoginData)
+            loginFailed(RouterException.BadLoginData, c)
         }
     }
 
@@ -540,7 +576,11 @@ class RouterViewModel(
         restartPolling()
     }
 
-    fun submitLogin() { if (!state.value.busy) viewModelScope.launch { login() } }
+    fun submitLogin() {
+        val s = state.value
+        if (s.busy || android.os.SystemClock.elapsedRealtime() < s.loginRetryAt) return
+        viewModelScope.launch { login() }
+    }
 
     /** Демо-режим: те же экраны на встроенных данных, без сети и без сохранённого пароля. */
     fun startDemo() {
@@ -565,8 +605,49 @@ class RouterViewModel(
     private var trustOnce: Pair<String, String>? = null
 
     // Saved credentials are dropped after a rejected login, so the app can never cause a router lockout by retrying.
-    private fun loginFailed(e: RouterException) {
-        Telemetry.event("login_failed", mapOf("reason" to loginFailureReason(e), "phase" to state.value.phase.name.lowercase()))
+    /** [attempt] — клиент неудачного входа, если это вход с экрана; иначе — клиент текущей сессии (повторный вход). */
+    private fun loginFailed(e: RouterException, attempt: RouterApi? = null) {
+        val s = state.value
+        val failedClient = attempt ?: client
+        failedLogins++
+        if (countsTowardsCooldown(e)) refusedLogins++
+        val pause = loginCooldownMs(refusedLogins)
+        val address = s.address
+        val phase = s.phase.name.lowercase()
+        val step = s.loginStep?.name?.lowercase() ?: "none"
+        val trace = failedClient?.lastRequest
+        val model = failedClient?.routerModel.orEmpty()
+        val attempts = failedLogins
+        // Сеть телефона читается в фоне (обращение к системной службе); событие уходит следом, экран ждать не должен.
+        viewModelScope.launch {
+            val net = withContext(Dispatchers.IO) { runCatching { network() }.getOrDefault(NetworkContext.UNKNOWN) }
+            val hint = if (e is RouterException.Unreachable) unreachableHint(address, net) else null
+            Telemetry.event(
+                "login_failed",
+                buildMap {
+                    put("reason", loginFailureReason(e))
+                    put("phase", phase)
+                    put("step", step)
+                    put("attempt", attempts)
+                    put("net", net.link.code())
+                    put("gateway", gatewayMatch(address, net))
+                    put("model", model.ifEmpty { "unknown" })
+                    put("default_address", if (RouterClient.hostOf(address) == DEFAULT_ADDRESS) "yes" else "no")
+                    trace?.let {
+                        put("endpoint", it.endpoint)
+                        put("http", it.status)
+                        if (it.ioError.isNotEmpty()) put("io", it.ioError)
+                    }
+                    if (e is RouterException.LoginRejected) put("detail", e.detail.take(40))
+                    if (pause > 0) put("cooldown_s", pause / 1000)
+                    hint?.let { put("hint", it.code()) }
+                },
+            )
+            // Подсказка — только если на экране всё ещё эта ошибка: новых входов не было и адрес не меняли.
+            if (hint != null && failedLogins == attempts) {
+                state.update { if (it.phase == Phase.LOGIN && !it.busy && it.address == address && it.error != null) it.copy(hint = hint) else it }
+            }
+        }
         if (e is RouterException.Locked) store.lockedUntil = System.currentTimeMillis() + e.seconds.coerceAtLeast(60) * 1000L
         if (e is RouterException.InvalidCredentials) {
             store.clearPassword()
@@ -577,9 +658,10 @@ class RouterViewModel(
         state.update {
             it.copy(
                 phase = Phase.LOGIN, snapshot = null, devices = emptyList(), identities = emptyMap(), discovery = DiscoveryStatus.Idle, parental = null, routing = null, log = null, drops = emptyList(), sectionErrors = emptyMap(),
-                error = text(e), busy = false, loginStep = null, saveState = SaveState.Idle, rebooting = false, demo = false,
+                error = text(e), busy = false, loginStep = null, saveState = SaveState.Idle, rebooting = false, demo = false, hint = null,
                 sectionsBusy = emptySet(), deletingProfiles = emptySet(), writingParental = emptySet(), blockingDevices = emptySet(), blockErrors = emptyMap(), refreshing = false,
                 certificateFingerprint = (e as? RouterException.CertificateChanged)?.fingerprint,
+                loginRetryAt = if (pause > 0) android.os.SystemClock.elapsedRealtime() + pause else 0,
             )
         }
     }
@@ -834,7 +916,7 @@ class RouterViewModel(
         state.update {
             it.copy(
                 phase = Phase.LOGIN, password = if (s.demo) it.password else "", snapshot = null, devices = emptyList(), identities = emptyMap(), discovery = DiscoveryStatus.Idle, parental = null, routing = null,
-                log = null, drops = emptyList(), sectionErrors = emptyMap(), saveState = SaveState.Idle, rebooting = false, banner = null, error = null, demo = false,
+                log = null, drops = emptyList(), sectionErrors = emptyMap(), saveState = SaveState.Idle, rebooting = false, banner = null, error = null, demo = false, hint = null,
                 sectionsBusy = emptySet(), deletingProfiles = emptySet(), writingParental = emptySet(), blockingDevices = emptySet(), blockErrors = emptyMap(), refreshing = false,
             )
         }

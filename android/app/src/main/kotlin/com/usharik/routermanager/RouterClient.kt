@@ -27,6 +27,11 @@ sealed class RouterException(message: String) : Exception(message) {
     object InvalidCredentials : RouterException("Invalid user name or password")
     class Locked(val seconds: Int) : RouterException("Login locked for $seconds s")
     object SessionExpired : RouterException("Session expired")
+    /**
+     * Пароль принят, но первое же чтение данных роутер отклонил (HTTP 401/403/504). Не «сессия истекла»: повторный
+     * вход тут не поможет, а частые повторы занимают сессии роутера и могут заблокировать вход.
+     */
+    class DataRefused(val status: Int) : RouterException("Signed in, but data refused (HTTP $status)")
     /** Сеанс восстановлен после устаревшего токена, но действие не повторено (создание, перезагрузка). */
     object SessionRefreshed : RouterException("Session refreshed, action not repeated")
     object Unreachable : RouterException("Router unreachable")
@@ -550,6 +555,12 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
     @Volatile override var sessionGeneration = 0
         private set
 
+    @Volatile override var lastRequest: RequestTrace? = null
+        private set
+
+    @Volatile override var routerModel: String = ""
+        private set
+
     init {
         val (h, port) = parseAddress(address) ?: throw RouterException.BadAddress
         if (!isPrivateIPv4(h)) throw RouterException.BadAddress
@@ -599,6 +610,7 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
             }
             val status = connection.responseCode
             connected = true
+            lastRequest = RequestTrace(endpointName(path), status)
             connection.headerFields.filterKeys { it.equals("Set-Cookie", ignoreCase = true) }.values.flatten().forEach { header ->
                 val pair = header.substringBefore(";")
                 cookies[pair.substringBefore("=").trim()] = pair.substringAfter("=").trim()
@@ -625,6 +637,7 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
             generateSequence<Throwable>(e) { it.cause }.filterIsInstance<PinMismatchException>().firstOrNull()?.let {
                 throw RouterException.CertificateChanged(it.fingerprint)
             }
+            if (!connected) lastRequest = RequestTrace(endpointName(path), 0, ioErrorKind(e))
             // Ответ получен, но не читается (расшифровка, обрыв) — роутер на связи, это не «недоступен»:
             // иначе опрос продолжился бы и снова входил с паролем. Текст исключения пользователю ничего не скажет.
             throw if (connected || e !is java.io.IOException) RouterException.BadResponse else RouterException.Unreachable
@@ -633,7 +646,7 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
 
     override fun basicInfo(): RouterBasic {
         val d = send("GET", "/getBasicInformation", timeoutMs = 8_000).json
-        return RouterBasic(str(d?.opt("ModelName")), str(d?.opt("SoftwareVersion")), str(d?.opt("CurrentLanguage")))
+        return RouterBasic(str(d?.opt("ModelName")), str(d?.opt("SoftwareVersion")), str(d?.opt("CurrentLanguage"))).also { routerModel = it.model }
     }
 
     // Весь вход под тем же монитором, что и send: иначе параллельный запрос застанет сессию наполовину сброшенной.
@@ -854,6 +867,35 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
     }
 
     companion object {
+        /** Имя запроса для аналитики: путь без параметров, у DAL — его oid (имена разделов API, не данные). */
+        internal fun endpointName(path: String): String = when {
+            path.startsWith("/cgi-bin/DAL") -> "dal:" + path.substringAfter("oid=", "").substringBefore("&")
+            else -> path.substringBefore("?").trimStart('/')
+        }.take(40)
+
+        /**
+         * Почему не удалось соединиться, одним словом: тайм-аут (роутер не отвечает или другой адрес), отказ в
+         * соединении (по адресу есть устройство, но HTTPS не слушает), нет маршрута, ошибка TLS. Текст исключения
+         * не используется: в нём может быть адрес.
+         */
+        internal fun ioErrorKind(e: Throwable): String {
+            val chain = generateSequence(e) { it.cause }.take(6).toList()
+            fun has(type: Class<*>) = chain.any { type.isInstance(it) }
+            val text = chain.joinToString(" ") { it.message.orEmpty() }
+            return when {
+                has(java.net.SocketTimeoutException::class.java) -> "timeout"
+                text.contains("ECONNREFUSED") -> "refused"
+                text.contains("ENETUNREACH") -> "net_unreachable"
+                text.contains("EHOSTUNREACH") || has(java.net.NoRouteToHostException::class.java) -> "no_route"
+                has(java.net.ConnectException::class.java) -> "connect"
+                has(javax.net.ssl.SSLHandshakeException::class.java) -> "tls_handshake"
+                has(javax.net.ssl.SSLException::class.java) -> "tls"
+                has(java.net.UnknownHostException::class.java) -> "dns"
+                has(java.net.SocketException::class.java) -> "socket"
+                else -> (e::class.simpleName ?: "other").take(40)
+            }
+        }
+
         /** Октеты без ведущих нулей: «010.0.0.1» часть систем читает как восьмеричное 8.0.0.1 — публичный адрес. */
         private val ADDRESS = Regex("""((?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3})(?::([1-9]\d{0,4}))?""")
         private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024

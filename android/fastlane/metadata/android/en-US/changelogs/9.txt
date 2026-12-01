@@ -1,0 +1,1 @@
+Easier first connection: the app suggests the address of the router your phone is connected to, and if the router can't be reached it explains why (no Wi-Fi, VPN on, different address) with a one-tap fix. Clearer message when the router accepts the password but refuses data, and a short pause after repeated failed sign-ins to protect the router from lockout.

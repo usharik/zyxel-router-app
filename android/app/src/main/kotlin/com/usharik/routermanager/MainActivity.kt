@@ -267,7 +267,8 @@ private fun SwitchRow(label: String, checked: Boolean, modifier: Modifier = Modi
 @Composable
 private fun LoginScreen(s: UiState, vm: RouterViewModel) {
     var showPassword by rememberSaveable { mutableStateOf(false) }
-    val canSubmit = !s.busy && s.password.isNotEmpty() && s.username.isNotEmpty() && s.address.isNotBlank()
+    val waitSeconds = rememberSecondsUntil(s.loginRetryAt)
+    val canSubmit = !s.busy && waitSeconds == 0 && s.password.isNotEmpty() && s.username.isNotEmpty() && s.address.isNotBlank()
     val context = LocalContext.current
     // Box центрирует форму, а Column прокручивается, когда она не помещается (клавиатура, альбомная ориентация).
     Box(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.Center) { Column(
@@ -301,6 +302,7 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
         SwitchRow(stringResource(R.string.remember_password), s.remember) { v -> vm.edit { it.copy(remember = v) } }
         // TalkBack зачитывает ошибку входа сразу, как она появилась.
         s.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
+        s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress) }
         s.certificateFingerprint?.let { fingerprint ->
             // Отпечаток виден до решения: его можно сверить с веб-интерфейсом роутера.
             Text(stringResource(R.string.certificate_fingerprint, fingerprint.chunked(4).joinToString(" ")), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
@@ -312,7 +314,11 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
         val step = s.loginStep
         if (s.busy && step != null) LoginProgress(step, vm::cancelLogin)
         else Button(vm::submitLogin, Modifier.fillMaxWidth(), enabled = canSubmit) {
-            if (s.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.sign_in))
+            when {
+                s.busy -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                waitSeconds > 0 -> Text(stringResource(R.string.login_retry_in, waitSeconds))
+                else -> Text(stringResource(R.string.sign_in))
+            }
         }
         // Посмотреть приложение без роутера; так же его проверяют в Google Play.
         TextButton(vm::startDemo, enabled = !s.busy) { Text(stringResource(R.string.demo_try)) }
@@ -321,6 +327,39 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
             Text(stringResource(R.string.privacy_policy), style = MaterialTheme.typography.bodySmall)
         }
     } }
+}
+
+/** Секунд до [until] (по [android.os.SystemClock.elapsedRealtime]), с пересчётом раз в четверть секунды; 0 — время вышло. */
+@Composable
+private fun rememberSecondsUntil(until: Long): Int {
+    fun left() = ((until - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0).toInt()
+    var seconds by remember(until) { mutableStateOf(left()) }
+    LaunchedEffect(until) {
+        while (seconds > 0) {
+            delay(250)
+            seconds = left()
+        }
+    }
+    return seconds
+}
+
+/** Что проверить, если роутер не отвечает; если телефон подключён к роутеру по другому адресу — кнопка подставить его. */
+@Composable
+private fun LoginHint(hint: UnreachableHint, address: String, onUseAddress: () -> Unit) {
+    val host = RouterClient.hostOf(address)
+    val text = when (hint) {
+        UnreachableHint.NoWifi -> stringResource(R.string.hint_no_wifi)
+        UnreachableHint.Vpn -> stringResource(R.string.hint_vpn)
+        is UnreachableHint.OtherAddress -> stringResource(R.string.hint_other_address, hint.gateway)
+        UnreachableHint.NotResponding -> stringResource(R.string.hint_not_responding, host)
+        UnreachableHint.Generic -> stringResource(R.string.hint_generic)
+    }
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (hint is UnreachableHint.OtherAddress) {
+            OutlinedButton(onUseAddress, Modifier.fillMaxWidth()) { Text(stringResource(R.string.hint_use_address, hint.gateway)) }
+        }
+    }
 }
 
 /** Вкладка в верхней панели невысокого экрана: значок над подписью, высота не меньше 48 dp. */

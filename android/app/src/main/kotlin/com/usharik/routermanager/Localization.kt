@@ -27,6 +27,7 @@ fun routerErrorText(res: Resources, e: Throwable): String = when (e) {
     is RouterException.DuplicateSession -> res.getString(R.string.err_duplicate_session)
     is RouterException.TooManySessions -> res.getString(R.string.err_too_many_sessions)
     is RouterException.LoginRejected -> res.getString(R.string.err_login_rejected, e.detail)
+    is RouterException.DataRefused -> res.getString(R.string.err_data_refused, e.status)
     is RouterException.NoData -> res.getString(R.string.err_no_data, e.oid, e.status)
     is RouterException.WriteRejected -> res.getString(R.string.err_write_rejected, e.oid, e.status)
     is RouterException.ProfileNotFound -> res.getString(R.string.err_profile_not_found)
