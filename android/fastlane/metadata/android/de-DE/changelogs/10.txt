@@ -1,0 +1,1 @@
+Aktualisierte Bibliotheken (Jetpack Compose, Firebase, Lifecycle) für mehr Stabilität und Sicherheit.
