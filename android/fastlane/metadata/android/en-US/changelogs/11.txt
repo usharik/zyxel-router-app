@@ -1,0 +1,1 @@
+Fixed a crash when returning to the app. If the phone is not on Wi-Fi, the app now says so right away. If another brand's router answers at the address, the app tells you which one.

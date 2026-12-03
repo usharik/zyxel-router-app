@@ -375,5 +375,11 @@
     <string name="hint_use_address">Использовать %1$s</string>
     <string name="hint_not_responding">Роутер по адресу %1$s не отвечает по HTTPS. Приложение работает только с роутерами Zyxel, у которых веб-интерфейс открывается по https://%1$s. Проверьте это в браузере.</string>
     <string name="hint_generic">Проверьте, что телефон подключён к Wi-Fi вашего роутера, а адрес совпадает с указанным на наклейке роутера (часто 192.168.1.1).</string>
+    <string name="hint_open_wifi_settings">Открыть настройки Wi-Fi</string>
+    <string name="hint_not_zyxel">Устройство по этому адресу похоже на роутер %1$s. Приложение работает только с роутерами Zyxel. Если Zyxel у вас отдельным устройством, введите его адрес.</string>
+    <string name="hint_zyxel_http_only">Роутер Zyxel по адресу %1$s отвечает только по HTTP, а приложению нужен HTTPS. Включите доступ по HTTPS из локальной сети в настройках удалённого управления роутера или обновите прошивку.</string>
+    <string name="hint_enter_address">Ввести другой адрес</string>
+    <string name="hint_supported_routers">Какие роутеры поддерживаются</string>
+    <string name="supported_routers_text">Роутеры Zyxel, у которых веб-интерфейс открывается по https://адрес: серии VMG, EMG, EX, DX, PX, NR и EE. Проверены: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50. Роутеры Keenetic (бывшие ZyXEL Keenetic) не поддерживаются.</string>
     <string name="login_retry_in">Повторить через %1$d с</string>
 </resources>

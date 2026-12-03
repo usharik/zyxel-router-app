@@ -52,6 +52,10 @@ sealed interface UnreachableHint {
     data object NotResponding : UnreachableHint
     /** Шлюз неизвестен: общая проверка. */
     data object Generic : UnreachableHint
+    /** По адресу отвечает веб-интерфейс роутера другого производителя ([vendor] — название для экрана). */
+    data class NotZyxel(val vendor: String) : UnreachableHint
+    /** По адресу отвечает Zyxel, но только по HTTP: доступ по HTTPS из локальной сети выключен или прошивка старая. */
+    data object ZyxelHttpOnly : UnreachableHint
 }
 
 internal fun unreachableHint(address: String, net: NetworkContext): UnreachableHint {
@@ -65,6 +69,27 @@ internal fun unreachableHint(address: String, net: NetworkContext): UnreachableH
     }
 }
 
+/**
+ * Вход не начинается вовсе: адрес локальный, а телефон не в Wi-Fi и не в Ethernet (мобильная сеть или без сети).
+ * Такой вход всё равно закончился бы таймаутом через десятки секунд, а человек решил бы, что приложение не работает.
+ * Публичный адрес или имя (удалённый доступ к роутеру) не трогаем: он может работать и через мобильную сеть.
+ */
+internal fun needsWifiBeforeLogin(address: String, net: NetworkContext): Boolean =
+    net.gateway == null && (net.link == LinkKind.CELLULAR || net.link == LinkKind.NONE) && RouterClient.isPrivateIPv4(RouterClient.hostOf(address))
+
+/**
+ * Уточнение подсказки по ответу на HTTP (порт 80) по тому же адресу. Меняются только подсказки «не отвечает» и
+ * «общая»: про другой адрес, VPN и отсутствие Wi-Fi телефон знает точнее.
+ */
+internal fun refineHint(hint: UnreachableHint, vendor: RouterVendor): UnreachableHint {
+    if (hint != UnreachableHint.NotResponding && hint != UnreachableHint.Generic) return hint
+    return when {
+        vendor == RouterVendor.ZYXEL -> UnreachableHint.ZyxelHttpOnly
+        vendor.display != null -> UnreachableHint.NotZyxel(vendor.display)
+        else -> hint
+    }
+}
+
 /** Код подсказки для аналитики. */
 internal fun UnreachableHint.code(): String = when (this) {
     UnreachableHint.NoWifi -> "no_wifi"
@@ -72,6 +97,75 @@ internal fun UnreachableHint.code(): String = when (this) {
     is UnreachableHint.OtherAddress -> "other_address"
     UnreachableHint.NotResponding -> "not_responding"
     UnreachableHint.Generic -> "generic"
+    is UnreachableHint.NotZyxel -> "not_zyxel"
+    UnreachableHint.ZyxelHttpOnly -> "zyxel_http_only"
+}
+
+/**
+ * Производитель устройства по адресу роутера, узнанный по его веб-странице на порту 80. [code] уходит в аналитику
+ * (параметр vendor события login_failed) вместо адреса, заголовков или заголовка страницы — в них бывают имена сетей.
+ * Порядок важен: Keenetic раньше Zyxel (старые модели назывались «ZyXEL Keenetic», но API у них другой).
+ */
+enum class RouterVendor(val code: String, val display: String?, vararg val markers: String) {
+    KEENETIC("keenetic", "Keenetic", "keenetic", "ndms"),
+    ZYXEL("zyxel", "Zyxel", "zyxel"),
+    TPLINK("tplink", "TP-Link", "tp-link", "tplink", "tp_link"),
+    MERCUSYS("mercusys", "Mercusys", "mercusys"),
+    ASUS("asus", "ASUS", "asuswrt", "asus"),
+    NETGEAR("netgear", "NETGEAR", "netgear"),
+    HUAWEI("huawei", "Huawei", "huawei", "hg8245", "echolife"),
+    ZTE("zte", "ZTE", "zte"),
+    MIKROTIK("mikrotik", "MikroTik", "mikrotik", "routeros"),
+    FRITZ("fritz", "FRITZ!Box", "fritz!box", "fritzbox", "avm"),
+    LINKSYS("linksys", "Linksys", "linksys"),
+    DLINK("dlink", "D-Link", "d-link", "dlink"),
+    TENDA("tenda", "Tenda", "tenda"),
+    XIAOMI("xiaomi", "Xiaomi", "miwifi", "xiaomi"),
+    SAGEMCOM("sagemcom", "Sagemcom", "sagemcom"),
+    TECHNICOLOR("technicolor", "Technicolor", "technicolor", "thomson"),
+    NOKIA("nokia", "Nokia", "nokia"),
+    UBIQUITI("ubiquiti", "Ubiquiti", "ubiquiti", "unifi", "airos"),
+    OPENWRT("openwrt", "OpenWrt", "openwrt", "luci"),
+    NETIS("netis", "Netis", "netis"),
+    TOTOLINK("totolink", "TOTOLINK", "totolink"),
+    /** На порту 80 ответили, но производитель не узнан. */
+    UNKNOWN("unknown", null),
+    /** На порту 80 никто не ответил. */
+    NO_ANSWER("no_http", null),
+    ;
+
+    companion object {
+        /** Производитель по сырому ответу HTTP: заголовки (Server, WWW-Authenticate, Location) и начало страницы. */
+        fun of(response: String?): RouterVendor {
+            if (response == null) return NO_ANSWER
+            val text = response.lowercase()
+            return entries.firstOrNull { v -> v.markers.any { marker -> containsWord(text, marker) } } ?: UNKNOWN
+        }
+
+        /** Метка как отдельное слово: «zte» не должно находиться в «gazette», «avm» — в «javmail». */
+        private fun containsWord(text: String, marker: String): Boolean {
+            var from = 0
+            while (true) {
+                val i = text.indexOf(marker, from)
+                if (i < 0) return false
+                val before = text.getOrNull(i - 1)
+                val after = text.getOrNull(i + marker.length)
+                if ((before == null || !before.isLetterOrDigit()) && (after == null || !after.isLetterOrDigit())) return true
+                from = i + 1
+            }
+        }
+    }
+}
+
+/**
+ * Кто отвечает по HTTP на адресе роутера: GET / на порт 80 за [timeoutMs]. Через сокет, а не системный клиент:
+ * Android запрещает приложениям незашифрованный HTTP. Пароль и куки не отправляются.
+ */
+internal fun probeRouterVendor(address: String, timeoutMs: Long = 2_500): RouterVendor {
+    val host = RouterClient.hostOf(address)
+    if (!RouterClient.isPrivateIPv4(host)) return RouterVendor.NO_ANSWER
+    val response = runCatching { httpExchange(java.net.URL("http://$host/"), System.currentTimeMillis() + timeoutMs, limit = 16 * 1024) }.getOrNull()
+    return RouterVendor.of(response)
 }
 
 /** Совпадает ли введённый адрес с роутером телефона — для аналитики, без самих адресов. */

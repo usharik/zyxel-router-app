@@ -1,0 +1,1 @@
+Opraven pád při návratu do aplikace. Pokud telefon není na Wi-Fi, aplikace to řekne hned. Pokud na adrese odpovídá router jiného výrobce, aplikace ho pojmenuje.

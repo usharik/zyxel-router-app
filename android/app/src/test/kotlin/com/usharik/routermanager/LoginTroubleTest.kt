@@ -87,4 +87,57 @@ class LoginTroubleTest {
         assertEquals("timeout", RouterClient.ioErrorKind(java.io.IOException("wrap", java.net.SocketTimeoutException())))
         assertEquals("IOException", RouterClient.ioErrorKind(java.io.IOException("x")))
     }
+
+    @Test fun cellularWithLocalAddressAsksForWifiBeforeLogin() {
+        assertTrue(needsWifiBeforeLogin("192.168.1.1", net(LinkKind.CELLULAR)))
+        assertTrue(needsWifiBeforeLogin("10.0.0.1:8443", net(LinkKind.NONE)))
+        // Wi-Fi без интернета при активной мобильной сети: шлюз есть — вход пробуем.
+        assertFalse(needsWifiBeforeLogin("192.168.1.1", net(LinkKind.CELLULAR, "192.168.1.1")))
+        // Удалённый доступ по публичному адресу или имени работает и через мобильную сеть.
+        assertFalse(needsWifiBeforeLogin("203.0.113.5", net(LinkKind.CELLULAR)))
+        assertFalse(needsWifiBeforeLogin("router.example.com", net(LinkKind.CELLULAR)))
+        assertFalse(needsWifiBeforeLogin("192.168.1.1", net(LinkKind.WIFI)))
+        assertFalse(needsWifiBeforeLogin("192.168.1.1", net(LinkKind.VPN)))
+        assertFalse(needsWifiBeforeLogin("192.168.1.1", NetworkContext.UNKNOWN))
+    }
+
+    @Test fun vendorFromHttpAnswer() {
+        assertEquals(RouterVendor.NO_ANSWER, RouterVendor.of(null))
+        assertEquals(RouterVendor.TPLINK, RouterVendor.of("HTTP/1.1 200 OK\r\nServer: lighttpd\r\n\r\n<html><title>TP-LINK</title>"))
+        assertEquals(RouterVendor.KEENETIC, RouterVendor.of("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"ZyXEL Keenetic Lite\"\r\n\r\n"))
+        assertEquals(RouterVendor.ZYXEL, RouterVendor.of("HTTP/1.1 200 OK\r\n\r\n<title>Zyxel VMG8623-T50B</title>"))
+        assertEquals(RouterVendor.FRITZ, RouterVendor.of("HTTP/1.1 200 OK\r\n\r\n<title>FRITZ!Box</title>"))
+        assertEquals(RouterVendor.MIKROTIK, RouterVendor.of("HTTP/1.1 200 OK\r\n\r\n<title>RouterOS router configuration page</title>"))
+        // Метка — только отдельным словом.
+        assertEquals(RouterVendor.UNKNOWN, RouterVendor.of("HTTP/1.1 302 Found\r\nLocation: https://192.168.1.1/gazette\r\n\r\n"))
+        assertEquals("tplink", RouterVendor.TPLINK.code)
+    }
+
+    @Test fun httpAnswerRefinesUnreachableHint() {
+        assertEquals(UnreachableHint.NotZyxel("TP-Link"), refineHint(UnreachableHint.NotResponding, RouterVendor.TPLINK))
+        assertEquals(UnreachableHint.NotZyxel("ASUS"), refineHint(UnreachableHint.Generic, RouterVendor.ASUS))
+        assertEquals(UnreachableHint.ZyxelHttpOnly, refineHint(UnreachableHint.NotResponding, RouterVendor.ZYXEL))
+        assertEquals(UnreachableHint.NotResponding, refineHint(UnreachableHint.NotResponding, RouterVendor.UNKNOWN))
+        assertEquals(UnreachableHint.NotResponding, refineHint(UnreachableHint.NotResponding, RouterVendor.NO_ANSWER))
+        // Что знает телефон о своей сети, важнее ответа по HTTP.
+        assertEquals(UnreachableHint.NoWifi, refineHint(UnreachableHint.NoWifi, RouterVendor.TPLINK))
+        assertEquals(UnreachableHint.OtherAddress("10.0.0.1"), refineHint(UnreachableHint.OtherAddress("10.0.0.1"), RouterVendor.TPLINK))
+        assertEquals("not_zyxel", UnreachableHint.NotZyxel("TP-Link").code())
+        assertEquals("zyxel_http_only", UnreachableHint.ZyxelHttpOnly.code())
+    }
+
+    @Test fun httpExchangeReturnsAnyStatus() {
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { server ->
+            val thread = Thread {
+                server.accept().use { s ->
+                    s.getInputStream().read(ByteArray(1024))
+                    s.getOutputStream().write("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"NETGEAR R7000\"\r\n\r\n".toByteArray())
+                }
+            }.apply { start() }
+            val answer = httpExchange(java.net.URL("http://127.0.0.1:${server.localPort}/"), System.currentTimeMillis() + 3_000)
+            thread.join()
+            assertEquals(RouterVendor.NETGEAR, RouterVendor.of(answer))
+            assertEquals(null, httpGet(java.net.URL("http://127.0.0.1:1/"), System.currentTimeMillis() - 1))
+        }
+    }
 }

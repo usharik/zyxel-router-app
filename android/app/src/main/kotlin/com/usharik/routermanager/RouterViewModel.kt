@@ -119,6 +119,8 @@ class RouterViewModel(
     private val discovery: LocalDiscovery = NetworkDiscovery(app),
     /** Сеть телефона: подсказки к ошибке входа, адрес по умолчанию и аналитика. Вызывается не на главном потоке. */
     private val network: () -> NetworkContext = { (app as? ZyxelApp)?.network?.invoke() ?: currentNetwork(app) },
+    /** Кто отвечает по HTTP на адресе роутера, если вход не дошёл до него: уточняет подсказку и аналитику. Не на главном потоке. */
+    private val probeVendor: (address: String) -> RouterVendor = ::probeRouterVendor,
     private val connect: (address: String, pins: CertificatePins) -> RouterApi,
 ) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, connect = ::RouterClient)
@@ -497,6 +499,13 @@ class RouterViewModel(
             return true
         }
         val step = { next: LoginStep -> state.update { if (attempt == loginAttempt && it.busy) it.copy(loginStep = next) else it } }
+        // Телефон не в Wi-Fi, а адрес локальный: сразу просим подключиться, не дожидаясь таймаута соединения.
+        val net = withContext(Dispatchers.IO) { runCatching { network() }.getOrDefault(NetworkContext.UNKNOWN) }
+        if (attempt != loginAttempt) return
+        if (needsWifiBeforeLogin(s.address, net)) {
+            loginFailed(RouterException.Unreachable, null, precheck = true)
+            return
+        }
         try {
             val trusted = trustOnce?.takeIf { it.first == RouterClient.hostOf(s.address) }
             trustOnce = null
@@ -606,7 +615,7 @@ class RouterViewModel(
 
     // Saved credentials are dropped after a rejected login, so the app can never cause a router lockout by retrying.
     /** [attempt] — клиент неудачного входа, если это вход с экрана; иначе — клиент текущей сессии (повторный вход). */
-    private fun loginFailed(e: RouterException, attempt: RouterApi? = null) {
+    private fun loginFailed(e: RouterException, attempt: RouterApi? = null, precheck: Boolean = false) {
         val s = state.value
         val failedClient = attempt ?: client
         failedLogins++
@@ -621,7 +630,12 @@ class RouterViewModel(
         // Сеть телефона читается в фоне (обращение к системной службе); событие уходит следом, экран ждать не должен.
         viewModelScope.launch {
             val net = withContext(Dispatchers.IO) { runCatching { network() }.getOrDefault(NetworkContext.UNKNOWN) }
-            val hint = if (e is RouterException.Unreachable) unreachableHint(address, net) else null
+            val baseHint = if (e is RouterException.Unreachable) unreachableHint(address, net) else null
+            // Роутер не ответил по HTTPS, а телефон в его сети: смотрим, кто отвечает по HTTP — не Zyxel ли это вовсе.
+            val vendor = if (baseHint == UnreachableHint.NotResponding || baseHint == UnreachableHint.Generic) {
+                withContext(Dispatchers.IO) { runCatching { probeVendor(address) }.getOrDefault(RouterVendor.NO_ANSWER) }
+            } else null
+            val hint = baseHint?.let { h -> vendor?.let { refineHint(h, it) } ?: h }
             Telemetry.event(
                 "login_failed",
                 buildMap {
@@ -641,6 +655,8 @@ class RouterViewModel(
                     if (e is RouterException.LoginRejected) put("detail", e.detail.take(40))
                     if (pause > 0) put("cooldown_s", pause / 1000)
                     hint?.let { put("hint", it.code()) }
+                    vendor?.let { put("vendor", it.code) }
+                    if (precheck) put("precheck", "no_wifi")
                 },
             )
             // Подсказка — только если на экране всё ещё эта ошибка: новых входов не было и адрес не меняли.

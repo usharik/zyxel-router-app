@@ -36,6 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -270,6 +272,7 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
     val waitSeconds = rememberSecondsUntil(s.loginRetryAt)
     val canSubmit = !s.busy && waitSeconds == 0 && s.password.isNotEmpty() && s.username.isNotEmpty() && s.address.isNotBlank()
     val context = LocalContext.current
+    val addressFocus = remember { FocusRequester() }
     // Box центрирует форму, а Column прокручивается, когда она не помещается (клавиатура, альбомная ориентация).
     Box(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.Center) { Column(
         Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -281,7 +284,7 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
         Text(s.routerName.ifEmpty { stringResource(R.string.router_not_found) }, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             // Пока идёт вход, поля не меняются: повторный вход взял бы из них уже не тот пароль, а история — не тот адрес.
-            s.address, vm::setAddress, Modifier.fillMaxWidth(), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_address)) }, singleLine = true,
+            s.address, vm::setAddress, Modifier.fillMaxWidth().focusRequester(addressFocus), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_address)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
         )
         OutlinedTextField(
@@ -302,7 +305,7 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
         SwitchRow(stringResource(R.string.remember_password), s.remember) { v -> vm.edit { it.copy(remember = v) } }
         // TalkBack зачитывает ошибку входа сразу, как она появилась.
         s.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
-        s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress) }
+        s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress, onEnterAddress = { runCatching { addressFocus.requestFocus() } }) }
         s.certificateFingerprint?.let { fingerprint ->
             // Отпечаток виден до решения: его можно сверить с веб-интерфейсом роутера.
             Text(stringResource(R.string.certificate_fingerprint, fingerprint.chunked(4).joinToString(" ")), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
@@ -343,21 +346,47 @@ private fun rememberSecondsUntil(until: Long): Int {
     return seconds
 }
 
-/** Что проверить, если роутер не отвечает; если телефон подключён к роутеру по другому адресу — кнопка подставить его. */
+/**
+ * Что проверить, если роутер не отвечает: подсказка и действие к ней — подставить адрес роутера телефона, открыть
+ * настройки Wi-Fi (телефон в мобильной сети), ввести другой адрес, посмотреть, какие роутеры поддерживаются.
+ */
 @Composable
-private fun LoginHint(hint: UnreachableHint, address: String, onUseAddress: () -> Unit) {
+private fun LoginHint(hint: UnreachableHint, address: String, onUseAddress: () -> Unit, onEnterAddress: () -> Unit) {
+    val context = LocalContext.current
     val host = RouterClient.hostOf(address)
+    var showSupported by rememberSaveable { mutableStateOf(false) }
     val text = when (hint) {
         UnreachableHint.NoWifi -> stringResource(R.string.hint_no_wifi)
         UnreachableHint.Vpn -> stringResource(R.string.hint_vpn)
         is UnreachableHint.OtherAddress -> stringResource(R.string.hint_other_address, hint.gateway)
         UnreachableHint.NotResponding -> stringResource(R.string.hint_not_responding, host)
         UnreachableHint.Generic -> stringResource(R.string.hint_generic)
+        is UnreachableHint.NotZyxel -> stringResource(R.string.hint_not_zyxel, hint.vendor)
+        UnreachableHint.ZyxelHttpOnly -> stringResource(R.string.hint_zyxel_http_only, host)
     }
+    val wrongDevice = hint == UnreachableHint.NotResponding || hint == UnreachableHint.Generic || hint is UnreachableHint.NotZyxel
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (hint is UnreachableHint.OtherAddress) {
-            OutlinedButton(onUseAddress, Modifier.fillMaxWidth()) { Text(stringResource(R.string.hint_use_address, hint.gateway)) }
+        when {
+            hint is UnreachableHint.OtherAddress ->
+                OutlinedButton(onUseAddress, Modifier.fillMaxWidth()) { Text(stringResource(R.string.hint_use_address, hint.gateway)) }
+            hint == UnreachableHint.NoWifi -> OutlinedButton({
+                Telemetry.event("wifi_settings_opened")
+                // Панель Wi-Fi поверх приложения (Android 10+); если её нет — обычные настройки Wi-Fi.
+                runCatching { context.startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI)) }
+                    .recoverCatching { context.startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
+            }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.hint_open_wifi_settings)) }
+            wrongDevice -> OutlinedButton({
+                Telemetry.event("enter_address_tapped", mapOf("hint" to hint.code()))
+                onEnterAddress()
+            }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.hint_enter_address)) }
+        }
+        if (wrongDevice) {
+            TextButton({
+                if (!showSupported) Telemetry.event("supported_routers_shown", mapOf("hint" to hint.code()))
+                showSupported = !showSupported
+            }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.hint_supported_routers)) }
+            if (showSupported) Text(stringResource(R.string.supported_routers_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

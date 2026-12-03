@@ -261,7 +261,7 @@ private fun LoadedBanner(adSize: AdSize) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val adUnitId = stringResource(R.string.admob_banner_ad_unit_id)
     key(context, adUnitId, adSize) {
-        val retry = remember { BannerRetry() }
+        val retry = remember { BannerRetry.onMainLooper() }
         val adView = remember {
             AdView(context).apply {
                 setAdSize(adSize)
@@ -299,8 +299,11 @@ private fun LoadedBanner(adSize: AdSize) {
  * Повторная загрузка баннера с растущей паузой: на некоторых устройствах первые запросы падают и проходят позже.
  * Только пока экран на виду и не больше [DELAYS_MS].size попыток подряд: в фоне и без сети запросы не идут.
  */
-private class BannerRetry {
-    private val handler = Handler(Looper.getMainLooper())
+internal class BannerRetry(
+    private val post: (delayMs: Long, block: () -> Unit) -> Unit,
+    private val cancelPosted: () -> Unit,
+) {
+    /** Сколько повторных загрузок уже выполнено. Растёт только при самой загрузке, а не при планировании. */
     private var attempt = 0
     private var pending: (() -> Unit)? = null
     private var paused = false
@@ -311,18 +314,35 @@ private class BannerRetry {
         if (!paused) schedule()
     }
 
+    /**
+     * Откладывает загрузку [pending]. Вызывается и после каждого возврата на экран: пауза снимает отложенную загрузку,
+     * и её нужно поставить заново с той же задержкой. Раньше счётчик рос при каждом планировании, и после пяти
+     * сворачиваний с неудачным баннером DELAYS_MS[5] роняло приложение в onResume (Crashlytics, 1.4.0 и 1.5.0).
+     */
     private fun schedule() {
         val load = pending ?: return
-        handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({ pending = null; load() }, DELAYS_MS[attempt++])
+        cancelPosted()
+        val delayMs = DELAYS_MS.getOrNull(attempt) ?: run { pending = null; return }
+        post(delayMs) {
+            pending = null
+            attempt++
+            load()
+        }
     }
 
-    fun pause() { paused = true; handler.removeCallbacksAndMessages(null) }
+    fun pause() { paused = true; cancelPosted() }
     fun resume() { paused = false; schedule() }
     fun reset() { attempt = 0; pending = null }
-    fun cancel() { pending = null; handler.removeCallbacksAndMessages(null) }
+    fun cancel() { pending = null; cancelPosted() }
 
-    private companion object { val DELAYS_MS = longArrayOf(3_000, 10_000, 30_000, 60_000, 120_000) }
+    companion object {
+        val DELAYS_MS = longArrayOf(3_000, 10_000, 30_000, 60_000, 120_000)
+
+        fun onMainLooper(): BannerRetry {
+            val handler = Handler(Looper.getMainLooper())
+            return BannerRetry({ delayMs, block -> handler.postDelayed(block, delayMs) }, { handler.removeCallbacksAndMessages(null) })
+        }
+    }
 }
 
 /**

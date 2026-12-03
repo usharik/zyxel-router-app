@@ -114,6 +114,9 @@ class RouterViewModelTest {
     /** Сеть телефона, которую видит экран входа; по умолчанию неизвестна — адрес не подменяется. */
     @Volatile private var phoneNet = NetworkContext.UNKNOWN
 
+    /** Кто отвечает по HTTP на адресе роутера; по умолчанию никто. */
+    @Volatile private var httpVendor = RouterVendor.NO_ANSWER
+
     private fun prefs(name: String) = app.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     @Before fun clean() {
@@ -124,7 +127,7 @@ class RouterViewModelTest {
 
     private fun onMain(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
 
-    private fun createViewModel() = onMain { vm = RouterViewModel(app, discovery = network, network = { phoneNet }) { _, pins -> router.also { it.pins = pins } } }
+    private fun createViewModel() = onMain { vm = RouterViewModel(app, discovery = network, network = { phoneNet }, probeVendor = { httpVendor }) { _, pins -> router.also { it.pins = pins } } }
 
     private fun waitFor(message: String, condition: (UiState) -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
@@ -513,6 +516,35 @@ class RouterViewModelTest {
         assertEquals("192.168.0.1", vm.state.value.address)
         assertNull(vm.state.value.hint)
         assertNull(vm.state.value.error)
+    }
+
+    @Test fun cellularPhoneIsAskedForWifiWithoutContactingRouter() {
+        phoneNet = NetworkContext(LinkKind.CELLULAR)
+        CredentialStore(app).address = host
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        submit()
+        waitFor("подсказка") { it.hint != null && it.error != null && !it.busy }
+        assertEquals(UnreachableHint.NoWifi, vm.state.value.hint)
+        assertEquals("вход не отправлялся", 0, router.logins.get())
+        assertEquals("пароль не отправлялся — паузы нет", 0L, vm.state.value.loginRetryAt)
+        // В Wi-Fi вход идёт как обычно.
+        phoneNet = NetworkContext(LinkKind.WIFI, host)
+        submit()
+        waitFor("вход") { it.phase == Phase.MAIN }
+        assertEquals(1, router.logins.get())
+    }
+
+    @Test fun otherVendorOnRouterAddressIsNamed() {
+        phoneNet = NetworkContext(LinkKind.WIFI, host)
+        httpVendor = RouterVendor.TPLINK
+        CredentialStore(app).address = host
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        router.loginError = RouterException.Unreachable
+        submit()
+        waitFor("подсказка") { it.hint != null }
+        assertEquals(UnreachableHint.NotZyxel("TP-Link"), vm.state.value.hint)
     }
 
     @Test fun firstLaunchUsesPhoneRouterAddress() {

@@ -1,0 +1,1 @@
+Absturz beim Zurückkehren in die App behoben. Ist das Telefon nicht im WLAN, sagt die App das sofort. Antwortet unter der Adresse ein Router eines anderen Herstellers, nennt die App ihn.

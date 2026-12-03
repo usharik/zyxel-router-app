@@ -255,6 +255,14 @@ internal fun parseUpnpDescription(xml: String): NetworkIdentity {
  * отдающее по байту, не задержит опрос. Ответ — тело при «200», иначе null.
  */
 internal fun httpGet(url: URL, deadline: Long, sockets: SocketFactory = SocketFactory.getDefault(), limit: Int = 64 * 1024): String? {
+    val text = httpExchange(url, deadline, sockets, limit) ?: return null
+    val status = text.substringBefore("\r\n").split(' ')
+    if (!status[0].startsWith("HTTP/1.") || status.getOrNull(1) != "200" || "\r\n\r\n" !in text) return null
+    return text.substringAfter("\r\n\r\n")
+}
+
+/** Весь ответ на GET (строка статуса, заголовки, начало тела) с любым кодом; null — не ответил за [deadline]. */
+internal fun httpExchange(url: URL, deadline: Long, sockets: SocketFactory = SocketFactory.getDefault(), limit: Int = 64 * 1024): String? {
     fun left() = (deadline - System.currentTimeMillis()).toInt()
     if (left() <= 0 || url.protocol != "http") return null
     val port = if (url.port > 0) url.port else 80
@@ -272,10 +280,7 @@ internal fun httpGet(url: URL, deadline: Long, sockets: SocketFactory = SocketFa
             if (n < 0) break
             out.write(chunk, 0, n)
         }
-        val text = String(out.toByteArray(), Charsets.UTF_8)
-        val status = text.substringBefore("\r\n").split(' ')
-        if (!status[0].startsWith("HTTP/1.") || status.getOrNull(1) != "200" || "\r\n\r\n" !in text) return null
-        return text.substringAfter("\r\n\r\n")
+        return String(out.toByteArray(), Charsets.UTF_8)
     }
 }
 
