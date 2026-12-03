@@ -454,7 +454,13 @@ class RouterViewModel(
 
     fun setAddress(value: String) {
         if (state.value.busy) return   // адрес входа, который уже идёт, менять нельзя: история и сведения легли бы не туда
-        state.update { it.copy(address = value, certificateFingerprint = null, hint = (it.hint as? UnreachableHint.OtherAddress)?.takeIf { h -> h.gateway != value.trim() }) }
+        state.update {
+            if (it.address == value) return@update it
+            // Подсказка «телефон подключён к другому адресу» живёт, пока введён не он; остальные относятся к прежнему
+            // адресу и пропадают вместе с текстом ошибки — иначе красная ошибка висела бы без объяснения.
+            val hint = (it.hint as? UnreachableHint.OtherAddress)?.takeIf { h -> h.gateway != value.trim() }
+            it.copy(address = value, certificateFingerprint = null, hint = hint, error = if (hint != null) it.error else null)
+        }
         probe(debounceMs = 700)
     }
 

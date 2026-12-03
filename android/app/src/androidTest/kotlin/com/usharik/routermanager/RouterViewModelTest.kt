@@ -528,6 +528,10 @@ class RouterViewModelTest {
         assertEquals(UnreachableHint.NoWifi, vm.state.value.hint)
         assertEquals("вход не отправлялся", 0, router.logins.get())
         assertEquals("пароль не отправлялся — паузы нет", 0L, vm.state.value.loginRetryAt)
+        // Другой адрес — ошибка прежнего пропадает вместе с подсказкой.
+        onMain { vm.setAddress("192.168.1.2") }
+        assertNull(vm.state.value.error)
+        assertNull(vm.state.value.hint)
         // В Wi-Fi вход идёт как обычно.
         phoneNet = NetworkContext(LinkKind.WIFI, host)
         submit()

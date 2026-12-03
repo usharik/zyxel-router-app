@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -273,6 +275,10 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
     val canSubmit = !s.busy && waitSeconds == 0 && s.password.isNotEmpty() && s.username.isNotEmpty() && s.address.isNotBlank()
     val context = LocalContext.current
     val addressFocus = remember { FocusRequester() }
+    // Поле адреса со своим выделением: «Ввести другой адрес» выделяет весь адрес, и новый текст заменяет старый,
+    // а не дописывается к нему. Адрес, подставленный извне (шлюз, сохранённый), приходит с курсором в конце.
+    var addressField by remember { mutableStateOf(TextFieldValue(s.address, TextRange(s.address.length))) }
+    if (addressField.text != s.address) addressField = TextFieldValue(s.address, TextRange(s.address.length))
     // Box центрирует форму, а Column прокручивается, когда она не помещается (клавиатура, альбомная ориентация).
     Box(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.Center) { Column(
         Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -284,7 +290,7 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
         Text(s.routerName.ifEmpty { stringResource(R.string.router_not_found) }, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             // Пока идёт вход, поля не меняются: повторный вход взял бы из них уже не тот пароль, а история — не тот адрес.
-            s.address, vm::setAddress, Modifier.fillMaxWidth().focusRequester(addressFocus), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_address)) }, singleLine = true,
+            addressField, { v -> addressField = v; if (v.text != s.address) vm.setAddress(v.text) }, Modifier.fillMaxWidth().focusRequester(addressFocus), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_address)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
         )
         OutlinedTextField(
@@ -305,7 +311,10 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
         SwitchRow(stringResource(R.string.remember_password), s.remember) { v -> vm.edit { it.copy(remember = v) } }
         // TalkBack зачитывает ошибку входа сразу, как она появилась.
         s.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
-        s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress, onEnterAddress = { runCatching { addressFocus.requestFocus() } }) }
+        s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress, onEnterAddress = {
+            addressField = addressField.copy(selection = TextRange(0, addressField.text.length))
+            runCatching { addressFocus.requestFocus() }
+        }) }
         s.certificateFingerprint?.let { fingerprint ->
             // Отпечаток виден до решения: его можно сверить с веб-интерфейсом роутера.
             Text(stringResource(R.string.certificate_fingerprint, fingerprint.chunked(4).joinToString(" ")), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
@@ -376,7 +385,7 @@ private fun LoginHint(hint: UnreachableHint, address: String, onUseAddress: () -
                 runCatching { context.startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI)) }
                     .recoverCatching { context.startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
             }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.hint_open_wifi_settings)) }
-            wrongDevice -> OutlinedButton({
+            wrongDevice || hint == UnreachableHint.ZyxelHttpOnly -> OutlinedButton({
                 Telemetry.event("enter_address_tapped", mapOf("hint" to hint.code()))
                 onEnterAddress()
             }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.hint_enter_address)) }
