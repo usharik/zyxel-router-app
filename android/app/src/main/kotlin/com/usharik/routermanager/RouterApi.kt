@@ -19,6 +19,12 @@ const val ROUTING_PARTS = 4
  */
 data class RequestTrace(val endpoint: String, val status: Int, val ioError: String = "")
 
+/**
+ * Что ответил `getBasicInformation` при последнем входе: HTTP-код, был ли ответ JSON и какие в нём поля (только имена,
+ * без значений). По нему видно незнакомые прошивки Zyxel, которые не называют модель.
+ */
+data class BasicTrace(val status: Int, val json: Boolean, val keys: String)
+
 interface RouterApi {
     /** Растёт при каждом входе: параллельные восстановления сессии не входят повторно. */
     val sessionGeneration: Int
@@ -52,6 +58,8 @@ interface RouterApi {
     val lastRequest: RequestTrace? get() = null
     /** Модель из последнего ответа `getBasicInformation`; пусто — не ответил или ответил не роутер Zyxel. */
     val routerModel: String get() = ""
+    /** Ответ `getBasicInformation` при последнем обращении (см. [BasicTrace]); null — не спрашивали или не ответил. */
+    val basicTrace: BasicTrace? get() = null
 }
 
 /**

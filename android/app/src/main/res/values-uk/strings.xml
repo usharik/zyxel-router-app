@@ -382,4 +382,10 @@
     <string name="hint_supported_routers">Які роутери підтримуються</string>
     <string name="supported_routers_text">Роутери Zyxel, у яких вебінтерфейс відкривається за https://адреса: серії VMG, EMG, EX, DX, PX, NR та EE. Перевірені: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50. Роутери Keenetic (колишні ZyXEL Keenetic) не підтримуються.</string>
     <string name="login_retry_in">Повторити через %1$d с</string>
+    <string name="err_unsupported_router">Ця модель роутера поки не підтримується.</string>
+    <string name="hint_unsupported">На жаль, застосунок поки не вміє працювати з цим роутером: його вебінтерфейс влаштований інакше, ніж у підтримуваних моделей Zyxel. Ми спробуємо додати підтримку нових моделей у наступних версіях.</string>
+    <string name="hint_unsupported_named">На жаль, застосунок поки не вміє працювати з %1$s: його вебінтерфейс влаштований інакше, ніж у підтримуваних моделей Zyxel. Ми спробуємо додати підтримку нових моделей у наступних версіях.</string>
+    <string name="request_support">Попросити підтримати цей роутер</string>
+    <string name="request_support_sent">Дякуємо! Запит надіслано: ми спробуємо додати цю модель.</string>
+    <string name="wifi_security_open">Без пароля</string>
 </resources>

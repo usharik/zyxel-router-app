@@ -261,13 +261,24 @@ internal fun httpGet(url: URL, deadline: Long, sockets: SocketFactory = SocketFa
     return text.substringAfter("\r\n\r\n")
 }
 
-/** Весь ответ на GET (строка статуса, заголовки, начало тела) с любым кодом; null — не ответил за [deadline]. */
-internal fun httpExchange(url: URL, deadline: Long, sockets: SocketFactory = SocketFactory.getDefault(), limit: Int = 64 * 1024): String? {
+/**
+ * Весь ответ на GET (строка статуса, заголовки, начало тела) с любым кодом; null — не ответил за [deadline].
+ * Для https нужна фабрика TLS-сокетов в [sockets]; [connected] вызывается сразу после соединения (например, чтобы
+ * провести рукопожатие и посмотреть сертификат).
+ */
+internal fun httpExchange(
+    url: URL, deadline: Long, sockets: SocketFactory = SocketFactory.getDefault(), limit: Int = 64 * 1024,
+    connected: (java.net.Socket) -> Unit = {},
+): String? {
     fun left() = (deadline - System.currentTimeMillis()).toInt()
-    if (left() <= 0 || url.protocol != "http") return null
-    val port = if (url.port > 0) url.port else 80
+    // https — только с фабрикой TLS-сокетов: иначе запрос ушёл бы открытым текстом на порт HTTPS.
+    val tls = sockets is javax.net.ssl.SSLSocketFactory
+    if (left() <= 0 || url.protocol != if (tls) "https" else "http") return null
+    val port = if (url.port > 0) url.port else url.defaultPort
     sockets.createSocket().use { socket ->
         socket.connect(InetSocketAddress(url.host, port), left().coerceAtLeast(1))
+        socket.soTimeout = left().coerceAtLeast(1)
+        connected(socket)
         socket.getOutputStream().write("GET ${url.file.ifEmpty { "/" }} HTTP/1.0\r\nHost: ${url.host}:$port\r\nConnection: close\r\n\r\n".toByteArray())
         val input = socket.getInputStream()
         val out = ByteArrayOutputStream()

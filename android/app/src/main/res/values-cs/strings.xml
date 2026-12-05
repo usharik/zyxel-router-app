@@ -382,4 +382,10 @@
     <string name="hint_supported_routers">Které routery jsou podporované</string>
     <string name="supported_routers_text">Routery Zyxel, jejichž webové rozhraní se otevírá na https://adresa: řady VMG, EMG, EX, DX, PX, NR a EE. Ověřeno: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50. Routery Keenetic (dříve ZyXEL Keenetic) podporované nejsou.</string>
     <string name="login_retry_in">Znovu za %1$d s</string>
+    <string name="err_unsupported_router">Tento model routeru zatím není podporován.</string>
+    <string name="hint_unsupported">Je nám líto, aplikace s tímto routerem zatím pracovat neumí: jeho webové rozhraní funguje jinak než u podporovaných modelů Zyxel. Podporu dalších modelů se pokusíme přidat v příštích verzích.</string>
+    <string name="hint_unsupported_named">Je nám líto, aplikace s routerem %1$s zatím pracovat neumí: jeho webové rozhraní funguje jinak než u podporovaných modelů Zyxel. Podporu dalších modelů se pokusíme přidat v příštích verzích.</string>
+    <string name="request_support">Požádat o podporu tohoto routeru</string>
+    <string name="request_support_sent">Děkujeme! Žádost byla odeslána: pokusíme se tento model přidat.</string>
+    <string name="wifi_security_open">Bez hesla</string>
 </resources>

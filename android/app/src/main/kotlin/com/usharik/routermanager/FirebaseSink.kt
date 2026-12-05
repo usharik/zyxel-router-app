@@ -23,8 +23,14 @@ class FirebaseSink private constructor(
 
     override fun recordException(error: Throwable) { crashlytics?.recordException(error) }
 
+    override fun setUserProperty(name: String, value: String) { analytics?.setUserProperty(name, value) }
+
+    @Volatile private var allowed = false
+    override val collecting: Boolean get() = allowed && analytics != null
+
     /** Отладочные сборки не портят статистику и отчёты о сбоях, что бы ни ответил пользователь. */
     override fun setCollectionEnabled(enabled: Boolean) {
+        allowed = enabled
         val on = enabled && !BuildConfig.DEBUG
         analytics?.setAnalyticsCollectionEnabled(on)
         crashlytics?.isCrashlyticsCollectionEnabled = on

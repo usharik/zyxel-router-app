@@ -422,3 +422,40 @@ PUT /cgi-bin/DAL?oid=lanhosts
 
 Тесты: `BannerRetryTest`, `LoginTroubleTest` (проверка перед входом, производитель, уточнение подсказки,
 `httpExchange`), `RouterViewModelTest` — мобильная сеть без обращения к роутеру, подсказка с чужим производителем.
+
+## Версия 1.6.0: «модель пока не поддерживается», больше аналитики, хинди, бенгальский, арабский, суахили (2026-12-05)
+
+Повод — аналитика за 30.11–04.12: из 61 реального пользователя, пробовавшего войти, вошёл 21. Остальные 40 упирались
+в устройство, которое по HTTPS отвечает, но не как поддерживаемые Zyxel (`/UserLogin` 404/302), или в роутер
+не Zyxel. Больше всего неудачных попыток из Бангладеш, Египта, Индии, Пакистана и стран Африки.
+
+- **`RouterException.UnsupportedRouter`**: `getBasicInformation` и `getRSAPublickKey` оба не 2xx и не JSON — вход
+  прекращается до отправки пароля; `/UserLogin` отвечает 301/302/303/307/308/404/405/501 без JSON — тоже
+  «не поддерживается» (раньше «Sign-in failed: HTTP 404»).
+- **`RouterFingerprint`** (`fingerprintRouter`): одновременно GET / по HTTP (порт 80) и по HTTPS (порт адреса,
+  любой сертификат, без пароля и cookie), 3 с. Производитель — по меткам страниц и полям сертификата
+  (`RouterVendor`, добавлены провайдерские ONT и роутеры Южной Азии), модель — только из `<title>`, realm, `Server`
+  и переменных вида `modelName = "…"`, с отсевом MAC, серийных номеров и шифров. Проверено на живом VMG8623:
+  zyxel по сертификату, HTTPS 200.
+- **Подсказка `UnreachableHint.Unsupported`**: «К сожалению, приложение пока не умеет работать с C3000Z…» и кнопка
+  «Попросить поддержать этот роутер» → событие `support_requested`. Кнопка видна, только если пользователь разрешил
+  аналитику (`Telemetry.collecting`): иначе обещание «запрос отправлен» было бы ложным. Та же кнопка — у «похоже на роутер X».
+- **Аналитика**:
+  - `router_fingerprint` — один раз на адрес: `fp_vendor`, `fp_http`, `fp_https`, `fp_cert`, `fp_server`, `fp_model`,
+    `basic_http/json/keys`;
+  - `login_failed` — `basic_*`, если модель не названа;
+  - `login_succeeded` — `login_ms`;
+  - `router_connected` — `link`, `encap`, `internet`, `wifi_n`, `wifi_on`, `bands`, `guest`, `devices_n`, `dsl`;
+  - `section_loaded` / `section_failed` — раз за сессию на раздел и исход, с моделью, `endpoint` и `http`;
+  - свойства пользователя: `router_model`, `router_vendor`, `ever_connected`, `app_lang`, `device_lang`.
+  Адресов, имён и текстов страниц по-прежнему нет.
+- **Языки**: hi, bn, ar, sw — строки и карточки Google Play (`hi-IN`, `bn-BD`, `ar`, `sw`) переведены Fable
+  с проверкой по скриншотам на эмуляторе. Для ar и bn — латинские цифры (`withLatinDigits`: `-u-nu-latn` в контексте
+  Activity и Application). В арабском латинские фрагменты в строках изолированы FSI/LRI … PDI, в коде — `ltr()`
+  (байты, диапазоны времени), дни разделяются «، ». Длинное название в шапке уменьшается (`TextAutoSize`), а не обрезается.
+  Тип защиты «None» теперь «Без пароля» на всех языках.
+- Мелочь: под заголовком экрана входа больше не висит «·», если устройство не назвало модель.
+
+Тесты: `LoginTroubleTest` (разбор отпечатка, отсев не-моделей, выбор подсказки), `TranslationsTest` (9 языков,
+формы plurals по CLDR, изоляторы, латинские цифры), `RouterViewModelTest.unsupportedRouterIsNamedFriendly`.
+Скриншоты карточки: `ANDROID_SERIAL=emulator-NNNN python3 tools/store_screenshots.py hi-IN bn-BD ar sw`.

@@ -46,6 +46,11 @@ sealed class RouterException(message: String) : Exception(message) {
     object DuplicateSession : RouterException("Another session is open")
     object TooManySessions : RouterException("Maximum number of sessions reached")
     class LoginRejected(val detail: String) : RouterException("Login rejected: $detail")
+    /**
+     * По адресу отвечает веб-сервер, но API у него не такой, как у поддерживаемых Zyxel: нет `/UserLogin` (404, 405,
+     * перенаправление) или не отвечают оба адреса, доступные без входа. [endpoint] и [status] — где это выяснилось.
+     */
+    class UnsupportedRouter(val endpoint: String, val status: Int) : RouterException("Unsupported router API ($endpoint, HTTP $status)")
     class NoData(val oid: String, val status: Int) : RouterException("No data for $oid (HTTP $status)")
     class WriteRejected(val oid: String, val status: Int) : RouterException("Write to $oid rejected (HTTP $status)")
     object ProfileNotFound : RouterException("Profile not found")
@@ -561,6 +566,9 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
     @Volatile override var routerModel: String = ""
         private set
 
+    @Volatile override var basicTrace: BasicTrace? = null
+        private set
+
     init {
         val (h, port) = parseAddress(address) ?: throw RouterException.BadAddress
         if (!isPrivateIPv4(h)) throw RouterException.BadAddress
@@ -645,7 +653,9 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
     }
 
     override fun basicInfo(): RouterBasic {
-        val d = send("GET", "/getBasicInformation", timeoutMs = 8_000).json
+        val reply = send("GET", "/getBasicInformation", timeoutMs = 8_000)
+        val d = reply.json
+        basicTrace = BasicTrace(reply.status, d != null, jsonKeyNames(d))
         return RouterBasic(str(d?.opt("ModelName")), str(d?.opt("SoftwareVersion")), str(d?.opt("CurrentLanguage"))).also { routerModel = it.model }
     }
 
@@ -677,7 +687,13 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
         onStep(LoginStep.CONNECTING)
         val basic = basicInfo()
         onStep(LoginStep.SIGNING_IN)
-        val pem = str(send("GET", "/getRSAPublickKey", timeoutMs = 15_000).json?.opt("RSAPublicKey"))
+        val rsa = send("GET", "/getRSAPublickKey", timeoutMs = 15_000)
+        // Ни один из адресов, открытых без входа, не ответил как Zyxel: пароль такому устройству не отправляем.
+        val trace = basicTrace
+        if (trace != null && !trace.json && trace.status !in 200..299 && rsa.json == null && rsa.status !in 200..299) {
+            throw RouterException.UnsupportedRouter("getRSAPublickKey", rsa.status)
+        }
+        val pem = str(rsa.json?.opt("RSAPublicKey"))
         val payload = JSONObject()
             .put("Input_Account", username)
             .put("Input_Passwd", Base64.getEncoder().encodeToString(password.toByteArray()))
@@ -701,6 +717,7 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
         }
         // Роутер уже ответил на два запроса выше: обрыв здесь значит, что пароль мог дойти. Повторять вход по кругу нельзя.
         val reply = try { send("POST", "/UserLogin", body) } catch (_: RouterException.Unreachable) { throw RouterException.LoginRejected("no response") }
+        if (reply.json == null && reply.status in UNSUPPORTED_LOGIN_STATUS) throw RouterException.UnsupportedRouter("UserLogin", reply.status)
         if (reply.status !in 200..299) {
             val result = str(reply.json?.opt("result"))
             throw when (result) {
@@ -868,6 +885,15 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
 
     companion object {
         /** Имя запроса для аналитики: путь без параметров, у DAL — его oid (имена разделов API, не данные). */
+        /** Ответы на вход, по которым ясно, что `/UserLogin` у устройства нет: не найден, не тот метод, перенаправление. */
+        private val UNSUPPORTED_LOGIN_STATUS = setOf(301, 302, 303, 307, 308, 404, 405, 501)
+
+        /** Имена полей ответа через запятую, по алфавиту, только «словесные» (значения не берутся). */
+        internal fun jsonKeyNames(json: JSONObject?): String =
+            json?.keys()?.asSequence()?.filter { KEY_NAME.matches(it) }?.sorted()?.joinToString(",")?.take(100).orEmpty()
+
+        private val KEY_NAME = Regex("[A-Za-z][A-Za-z0-9_]{0,39}")
+
         internal fun endpointName(path: String): String = when {
             path.startsWith("/cgi-bin/DAL") -> "dal:" + path.substringAfter("oid=", "").substringBefore("&")
             else -> path.substringBefore("?").trimStart('/')

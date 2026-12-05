@@ -127,7 +127,7 @@ class RouterViewModelTest {
 
     private fun onMain(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
 
-    private fun createViewModel() = onMain { vm = RouterViewModel(app, discovery = network, network = { phoneNet }, probeVendor = { httpVendor }) { _, pins -> router.also { it.pins = pins } } }
+    private fun createViewModel() = onMain { vm = RouterViewModel(app, discovery = network, network = { phoneNet }, probeRouter = { RouterFingerprint.NONE.copy(vendor = httpVendor) }) { _, pins -> router.also { it.pins = pins } } }
 
     private fun waitFor(message: String, condition: (UiState) -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
@@ -549,6 +549,19 @@ class RouterViewModelTest {
         submit()
         waitFor("подсказка") { it.hint != null }
         assertEquals(UnreachableHint.NotZyxel("TP-Link"), vm.state.value.hint)
+    }
+
+    @Test fun unsupportedRouterIsNamedFriendly() {
+        phoneNet = NetworkContext(LinkKind.WIFI, host)
+        httpVendor = RouterVendor.UNKNOWN
+        CredentialStore(app).address = host
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        router.loginError = RouterException.UnsupportedRouter("UserLogin", 404)
+        submit()
+        waitFor("подсказка") { it.hint != null && !it.busy }
+        assertEquals(UnreachableHint.Unsupported(null), vm.state.value.hint)
+        assertEquals(app.getString(R.string.err_unsupported_router), vm.state.value.error)
     }
 
     @Test fun firstLaunchUsesPhoneRouterAddress() {

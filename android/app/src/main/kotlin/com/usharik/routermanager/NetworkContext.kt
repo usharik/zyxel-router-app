@@ -56,6 +56,8 @@ sealed interface UnreachableHint {
     data class NotZyxel(val vendor: String) : UnreachableHint
     /** По адресу отвечает Zyxel, но только по HTTP: доступ по HTTPS из локальной сети выключен или прошивка старая. */
     data object ZyxelHttpOnly : UnreachableHint
+    /** Веб-интерфейс по адресу есть, но не такой, как у поддерживаемых моделей; [name] — модель или производитель, если узнали. */
+    data class Unsupported(val name: String?) : UnreachableHint
 }
 
 internal fun unreachableHint(address: String, net: NetworkContext): UnreachableHint {
@@ -99,6 +101,17 @@ internal fun UnreachableHint.code(): String = when (this) {
     UnreachableHint.Generic -> "generic"
     is UnreachableHint.NotZyxel -> "not_zyxel"
     UnreachableHint.ZyxelHttpOnly -> "zyxel_http_only"
+    is UnreachableHint.Unsupported -> "unsupported"
+}
+
+/**
+ * Подсказка к отказу «роутер не поддерживается»: известный производитель — не Zyxel, иначе — «эта модель пока не
+ * поддерживается» с названием, если его удалось узнать (модель из `getBasicInformation` или со страницы входа).
+ */
+internal fun unsupportedHint(basicModel: String, fingerprint: RouterFingerprint?): UnreachableHint {
+    val vendor = fingerprint?.vendor
+    if (vendor != null && vendor.display != null && vendor != RouterVendor.ZYXEL && fingerprint.model.isEmpty()) return UnreachableHint.NotZyxel(vendor.display)
+    return UnreachableHint.Unsupported(basicModel.ifEmpty { null } ?: fingerprint?.displayName)
 }
 
 /**
@@ -128,6 +141,26 @@ enum class RouterVendor(val code: String, val display: String?, vararg val marke
     OPENWRT("openwrt", "OpenWrt", "openwrt", "luci"),
     NETIS("netis", "Netis", "netis"),
     TOTOLINK("totolink", "TOTOLINK", "totolink"),
+    CUDY("cudy", "Cudy", "cudy"),
+    RUIJIE("ruijie", "Ruijie", "ruijie", "reyee"),
+    CISCO("cisco", "Cisco", "cisco"),
+    SERCOMM("sercomm", "Sercomm", "sercomm"),
+    ARCADYAN("arcadyan", "Arcadyan", "arcadyan"),
+    ASKEY("askey", "Askey", "askey"),
+    ACTIONTEC("actiontec", "Actiontec", "actiontec"),
+    ARRIS("arris", "ARRIS", "arris", "surfboard"),
+    HITRON("hitron", "Hitron", "hitron"),
+    COMTREND("comtrend", "Comtrend", "comtrend"),
+    FIBERHOME("fiberhome", "FiberHome", "fiberhome"),
+    // Оптические терминалы, частые у провайдеров Южной Азии. «cdata» без дефиса не берём: это «<![CDATA[» в HTML.
+    VSOL("vsol", "V-SOL", "v-sol", "vsol"),
+    BDCOM("bdcom", "BDCOM", "bdcom"),
+    CDATA("cdata", "C-Data", "c-data"),
+    SYROTECH("syrotech", "Syrotech", "syrotech"),
+    GENEXIS("genexis", "Genexis", "genexis"),
+    // Провайдерские названия на странице входа, когда производитель не назван.
+    JIO("jio", "JioFiber", "jiofiber", "jio"),
+    AIRTEL("airtel", "Airtel", "airtel"),
     /** На порту 80 ответили, но производитель не узнан. */
     UNKNOWN("unknown", null),
     /** На порту 80 никто не ответил. */
@@ -155,17 +188,6 @@ enum class RouterVendor(val code: String, val display: String?, vararg val marke
             }
         }
     }
-}
-
-/**
- * Кто отвечает по HTTP на адресе роутера: GET / на порт 80 за [timeoutMs]. Через сокет, а не системный клиент:
- * Android запрещает приложениям незашифрованный HTTP. Пароль и куки не отправляются.
- */
-internal fun probeRouterVendor(address: String, timeoutMs: Long = 2_500): RouterVendor {
-    val host = RouterClient.hostOf(address)
-    if (!RouterClient.isPrivateIPv4(host)) return RouterVendor.NO_ANSWER
-    val response = runCatching { httpExchange(java.net.URL("http://$host/"), System.currentTimeMillis() + timeoutMs, limit = 16 * 1024) }.getOrNull()
-    return RouterVendor.of(response)
 }
 
 /** Совпадает ли введённый адрес с роутером телефона — для аналитики, без самих адресов. */
@@ -196,5 +218,7 @@ internal fun countsTowardsCooldown(e: RouterException): Boolean = when (e) {
     is RouterException.InvalidCredentials, is RouterException.LoginRejected, is RouterException.DataRefused,
     is RouterException.DuplicateSession, is RouterException.TooManySessions, is RouterException.LoginUnreadable,
     is RouterException.BadLoginData, is RouterException.SessionExpired -> true
+    // Пароль ушёл, только если отказ пришёл на сам вход; при проверке до входа он не отправлялся.
+    is RouterException.UnsupportedRouter -> e.endpoint == "UserLogin"
     else -> false
 }

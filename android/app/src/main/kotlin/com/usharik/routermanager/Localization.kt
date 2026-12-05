@@ -27,6 +27,7 @@ fun routerErrorText(res: Resources, e: Throwable): String = when (e) {
     is RouterException.DuplicateSession -> res.getString(R.string.err_duplicate_session)
     is RouterException.TooManySessions -> res.getString(R.string.err_too_many_sessions)
     is RouterException.LoginRejected -> res.getString(R.string.err_login_rejected, e.detail)
+    is RouterException.UnsupportedRouter -> res.getString(R.string.err_unsupported_router)
     is RouterException.DataRefused -> res.getString(R.string.err_data_refused, e.status)
     is RouterException.NoData -> res.getString(R.string.err_no_data, e.oid, e.status)
     is RouterException.WriteRejected -> res.getString(R.string.err_write_rejected, e.oid, e.status)
@@ -99,7 +100,7 @@ internal fun profileErrorText(e: ProfileError): String = when (e) {
 
 @Composable
 @ReadOnlyComposable
-internal fun bytesText(bytes: Long): String = formatBytes(bytes, stringArrayResource(R.array.bytes_units).toList(), currentLocale())
+internal fun bytesText(bytes: Long): String = ltr(formatBytes(bytes, stringArrayResource(R.array.bytes_units).toList(), currentLocale()))
 
 @Composable
 @ReadOnlyComposable
@@ -190,4 +191,30 @@ internal fun dayLabel(code: String, locale: Locale): String {
     return DayOfWeek.of(index + 1).getDisplayName(TextStyle.SHORT, locale).trimEnd('.').replaceFirstChar { it.titlecase(locale) }
 }
 
-internal fun daysText(days: List<String>, locale: Locale) = days.joinToString(" ") { dayLabel(it, locale) }
+/** Дни через пробел; в арабском короткие названия совпадают с полными, и без «، » они сливаются в одну фразу. */
+internal fun daysText(days: List<String>, locale: Locale) = days.joinToString(if (locale.language == "ar") "، " else " ") { dayLabel(it, locale) }
+
+/**
+ * Значение слева направо внутри любого абзаца: «12.3 MB», «21:30-24:00». В арабском без изолятора (LRI … PDI)
+ * число и латинская единица меняются местами, а диапазон времени читается задом наперёд. В остальных языках не виден.
+ */
+internal fun ltr(text: String): String = "\u2066$text\u2069"
+
+/** Языки, где Android по умолчанию пишет числа своими цифрами (٣, ৪), а приложению нужны латинские. */
+private val NATIVE_DIGIT_LANGUAGES = setOf("ar", "bn", "fa", "ur", "mr", "ne", "my")
+
+/**
+ * Контекст с латинскими цифрами (расширение -u-nu-latn) для арабского и бенгальского: числа в строках («৪টি ডিভাইস»,
+ * «٣ من ٤») стоят рядом с IP-адресами, скоростями и временем, и разные цифры в одной строке читаются плохо.
+ * Ресурсы выбираются как прежде: values-ar подходит и для «ar-EG-u-nu-latn».
+ */
+fun withLatinDigits(base: android.content.Context): android.content.Context {
+    val locales = base.resources.configuration.locales
+    if ((0 until locales.size()).none { locales[it].language in NATIVE_DIGIT_LANGUAGES }) return base
+    val latin = (0 until locales.size()).map { i ->
+        val l = locales[i]
+        if (l.language in NATIVE_DIGIT_LANGUAGES) Locale.Builder().setLocale(l).setUnicodeLocaleKeyword("nu", "latn").build() else l
+    }
+    val config = android.content.res.Configuration(base.resources.configuration).apply { setLocales(android.os.LocaleList(*latin.toTypedArray())) }
+    return base.createConfigurationContext(config)
+}

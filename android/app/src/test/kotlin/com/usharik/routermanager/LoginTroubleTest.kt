@@ -113,6 +113,49 @@ class LoginTroubleTest {
         assertEquals("tplink", RouterVendor.TPLINK.code)
     }
 
+    @Test fun fingerprintNamesModelWithoutPersonalData() {
+        val tplink = RouterFingerprint.of(
+            "HTTP/1.1 200 OK\r\nServer: lighttpd/1.4.59 (Linux)\r\n\r\n<html><title>TL-WR840N</title><p>MAC 001122AABBCC, SN 2219512003456</p>",
+            null, null,
+        )
+        assertEquals(RouterVendor.UNKNOWN, tplink.vendor)   // «TL-WR840N» — модель, но не метка производителя
+        assertEquals("TL-WR840N", tplink.model)
+        assertEquals("lighttpd/1.4.59", tplink.server)
+        assertEquals(200, tplink.httpStatus)
+        assertEquals(0, tplink.httpsStatus)
+        assertEquals("TL-WR840N", tplink.displayName)
+
+        // Модель из переменной страницы, производитель — из сертификата; тело страницы целиком не просматривается.
+        val huawei = RouterFingerprint.of(null, "HTTP/1.1 200 OK\r\n\r\n<script>var ProductName = 'HG8245H';</script>", "CN=ont.home,O=Huawei Technologies")
+        assertEquals(RouterVendor.HUAWEI, huawei.vendor)
+        assertEquals(RouterVendor.HUAWEI, huawei.certVendor)
+        assertEquals("HG8245H", huawei.model)
+        assertEquals("Huawei HG8245H", huawei.displayName)
+
+        // Ничего похожего на модель: шифры и кодировки, MAC без разделителей, серийные номера.
+        assertEquals("", RouterFingerprint.modelOf("HTTP/1.1 200 OK\r\n\r\n<title>SHA256 UTF-8 AB12CD34EF56 S2219512003456</title>"))
+        assertEquals("C3000Z", RouterFingerprint.modelOf("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"C3000Z\"\r\n\r\n"))
+        assertEquals(-1, RouterFingerprint.statusOf("SSH-2.0-dropbear"))
+        assertEquals(RouterFingerprint.NONE.vendor, RouterFingerprint.of(null, null, null).vendor)
+
+        val params = huawei.params()
+        assertEquals("huawei", params["fp_vendor"])
+        assertEquals("HG8245H", params["fp_model"])
+        assertFalse("адресов в параметрах нет", params.values.any { "192.168" in it.toString() || "ont.home" in it.toString() })
+    }
+
+    @Test fun unsupportedHintPrefersModelThenBrand() {
+        assertEquals(UnreachableHint.Unsupported("EX9999"), unsupportedHint("EX9999", null))
+        assertEquals(UnreachableHint.Unsupported(null), unsupportedHint("", RouterFingerprint.NONE))
+        val tplink = RouterFingerprint.NONE.copy(vendor = RouterVendor.TPLINK)
+        assertEquals("известный чужой производитель без модели", UnreachableHint.NotZyxel("TP-Link"), unsupportedHint("", tplink))
+        assertEquals(UnreachableHint.Unsupported("TP-Link Archer80"), unsupportedHint("", tplink.copy(model = "Archer80")))
+        assertEquals("unsupported", UnreachableHint.Unsupported("x").code())
+        assertEquals("unsupported_router", loginFailureReason(RouterException.UnsupportedRouter("UserLogin", 404)))
+        assertTrue("пароль ушёл", countsTowardsCooldown(RouterException.UnsupportedRouter("UserLogin", 404)))
+        assertFalse("до входа пароль не отправлялся", countsTowardsCooldown(RouterException.UnsupportedRouter("getRSAPublickKey", 404)))
+    }
+
     @Test fun httpAnswerRefinesUnreachableHint() {
         assertEquals(UnreachableHint.NotZyxel("TP-Link"), refineHint(UnreachableHint.NotResponding, RouterVendor.TPLINK))
         assertEquals(UnreachableHint.NotZyxel("ASUS"), refineHint(UnreachableHint.Generic, RouterVendor.ASUS))

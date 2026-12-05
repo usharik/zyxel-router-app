@@ -370,4 +370,10 @@
     <string name="hint_supported_routers">Which routers are supported</string>
     <string name="supported_routers_text">Zyxel routers whose web interface opens at https://address: VMG, EMG, EX, DX, PX, NR and EE series. Confirmed: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50. Keenetic routers (formerly ZyXEL Keenetic) are not supported.</string>
     <string name="login_retry_in">Try again in %1$d s</string>
+    <string name="err_unsupported_router">This router model is not supported yet.</string>
+    <string name="hint_unsupported">Sorry, the app can’t work with this router yet: its web interface is different from the supported Zyxel models. We’ll try to add support for more models in future updates.</string>
+    <string name="hint_unsupported_named">Sorry, the app can’t work with %1$s yet: its web interface is different from the supported Zyxel models. We’ll try to add support for more models in future updates.</string>
+    <string name="request_support">Ask to support this router</string>
+    <string name="request_support_sent">Thank you! Your request has been sent: we’ll try to add this model.</string>
+    <string name="wifi_security_open">No password</string>
 </resources>

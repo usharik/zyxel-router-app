@@ -119,8 +119,8 @@ class RouterViewModel(
     private val discovery: LocalDiscovery = NetworkDiscovery(app),
     /** Сеть телефона: подсказки к ошибке входа, адрес по умолчанию и аналитика. Вызывается не на главном потоке. */
     private val network: () -> NetworkContext = { (app as? ZyxelApp)?.network?.invoke() ?: currentNetwork(app) },
-    /** Кто отвечает по HTTP на адресе роутера, если вход не дошёл до него: уточняет подсказку и аналитику. Не на главном потоке. */
-    private val probeVendor: (address: String) -> RouterVendor = ::probeRouterVendor,
+    /** Что за устройство отвечает на адресе роутера, если войти не удалось: уточняет подсказку и аналитику. Не на главном потоке. */
+    private val probeRouter: (address: String) -> RouterFingerprint = ::fingerprintRouter,
     private val connect: (address: String, pins: CertificatePins) -> RouterApi,
 ) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, connect = ::RouterClient)
@@ -165,6 +165,12 @@ class RouterViewModel(
     private var refusedLogins = 0
     /** Неудачных входов подряд любого рода — для аналитики. Главный поток. */
     private var failedLogins = 0
+    /** Последний неудачный вход, о котором пользователь может попросить «поддержите мой роутер»: что известно об устройстве. */
+    private var lastTrouble: Map<String, Any> = emptyMap()
+    /** Адреса, по которым уже отправлен [RouterFingerprint] в этом процессе: одно событие на устройство, а не на каждую попытку. */
+    private val fingerprinted = mutableSetOf<String>()
+    /** Разделы, о результате чтения которых уже сообщено в этой сессии (раздел и исход). */
+    private val reportedSections = mutableSetOf<String>()
     /**
      * Записи родительского контроля идут по одной: профили адресуются по Index, и запись, вклинившаяся между
      * удалением и перечитыванием списка, могла бы попасть в другой профиль.
@@ -486,7 +492,7 @@ class RouterViewModel(
         probeJob = viewModelScope.launch {
             delay(debounceMs)
             val name = withContext(Dispatchers.IO) {
-                runCatching { connect(address, store.pins).basicInfo().let { "${it.model} · ${it.firmware}" } }.getOrDefault("")
+                runCatching { connect(address, store.pins).basicInfo().let { b -> listOf(b.model, b.firmware).filter { it.isNotEmpty() }.joinToString(" · ") } }.getOrDefault("")
             }
             if (state.value.address == address) state.update { it.copy(routerName = name) }
         }
@@ -495,6 +501,7 @@ class RouterViewModel(
     suspend fun login() {
         val s = state.value
         val attempt = ++loginAttempt
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         state.update { it.copy(busy = true, error = null, hint = null, certificateFingerprint = null, loginStep = LoginStep.CONNECTING) }
         var c: RouterApi? = null
         // Отменённый вход доходит до конца в фоне (блокирующий запрос не прервать) — его результат не нужен,
@@ -535,8 +542,11 @@ class RouterViewModel(
             }
             if (attempt != loginAttempt) return abandonedAfterSave(client)
             startSession(client, snapshot, demo = false)
-            Telemetry.router(snapshot.model, snapshot.firmware)
-            Telemetry.event("login_succeeded", mapOf("devices" to snapshot.devices.count { it.online }, "remembered" to if (s.remember) "yes" else "no", "after_failures" to failedLogins))
+            Telemetry.router(snapshot.model, snapshot.firmware, routerDetails(snapshot))
+            Telemetry.event("login_succeeded", mapOf(
+                "devices" to snapshot.devices.count { it.online }, "remembered" to if (s.remember) "yes" else "no", "after_failures" to failedLogins,
+                "login_ms" to android.os.SystemClock.elapsedRealtime() - startedAt,
+            ))
             refusedLogins = 0
             failedLogins = 0
             state.update { it.copy(loginRetryAt = 0) }
@@ -576,6 +586,7 @@ class RouterViewModel(
         endSession()
         client = c
         discoveredThisSession = false
+        reportedSections.clear()
         val identities = if (demo) emptyMap() else identitiesFromJson(devPrefs.getString(identitiesKey(state.value.address), null))
         dropKey = dropsKey(state.value.address)
         dropLog = if (demo) DropLog() else DropLog.fromJson(devPrefs.getString(dropKey, null))
@@ -595,6 +606,14 @@ class RouterViewModel(
         val s = state.value
         if (s.busy || android.os.SystemClock.elapsedRealtime() < s.loginRetryAt) return
         viewModelScope.launch { login() }
+    }
+
+    /**
+     * «Попросите поддержать мой роутер» под подсказкой о неподдерживаемом устройстве: событие с тем, что о нём известно
+     * (коды и обозначение модели, без адресов). По числу таких просьб видно, какие модели добавлять первыми.
+     */
+    fun requestSupport() {
+        Telemetry.event("support_requested", lastTrouble.ifEmpty { mapOf("reason" to "unknown") })
     }
 
     /** Демо-режим: те же экраны на встроенных данных, без сети и без сохранённого пароля. */
@@ -634,18 +653,40 @@ class RouterViewModel(
         val model = failedClient?.routerModel.orEmpty()
         val attempts = failedLogins
         // Сеть телефона читается в фоне (обращение к системной службе); событие уходит следом, экран ждать не должен.
+        val basic = failedClient?.basicTrace
         viewModelScope.launch {
             val net = withContext(Dispatchers.IO) { runCatching { network() }.getOrDefault(NetworkContext.UNKNOWN) }
             val baseHint = if (e is RouterException.Unreachable) unreachableHint(address, net) else null
-            // Роутер не ответил по HTTPS, а телефон в его сети: смотрим, кто отвечает по HTTP — не Zyxel ли это вовсе.
-            val vendor = if (baseHint == UnreachableHint.NotResponding || baseHint == UnreachableHint.Generic) {
-                withContext(Dispatchers.IO) { runCatching { probeVendor(address) }.getOrDefault(RouterVendor.NO_ANSWER) }
+            val unsupported = e is RouterException.UnsupportedRouter
+            // Роутер не ответил по HTTPS, а телефон в его сети, или ответил, но не как Zyxel: смотрим, что это за устройство.
+            val fingerprint = if (unsupported || baseHint == UnreachableHint.NotResponding || baseHint == UnreachableHint.Generic) {
+                withContext(Dispatchers.IO) { runCatching { probeRouter(address) }.getOrDefault(RouterFingerprint.NONE) }
             } else null
-            val hint = baseHint?.let { h -> vendor?.let { refineHint(h, it) } ?: h }
+            val vendor = fingerprint?.vendor
+            val hint = if (unsupported) unsupportedHint(model, fingerprint) else baseHint?.let { h -> vendor?.let { refineHint(h, it) } ?: h }
+            val reason = loginFailureReason(e)
+            if (fingerprint != null && fingerprinted.add(RouterClient.hostOf(address))) {
+                fingerprint.vendor.code.let { Telemetry.userProperty("router_vendor", it) }
+                Telemetry.event("router_fingerprint", fingerprint.params() + buildMap {
+                    put("reason", reason)
+                    put("model", model.ifEmpty { "unknown" })
+                    put("gateway", gatewayMatch(address, net))
+                    put("default_address", if (RouterClient.hostOf(address) == DEFAULT_ADDRESS) "yes" else "no")
+                    basic?.let { putAll(basicParams(it)) }
+                    trace?.let { put("endpoint", it.endpoint); put("http", it.status) }
+                })
+            }
+            lastTrouble = buildMap {
+                put("reason", reason)
+                put("model", model.ifEmpty { "unknown" })
+                hint?.let { put("hint", it.code()) }
+                fingerprint?.let { putAll(it.params()) }
+                basic?.let { putAll(basicParams(it)) }
+            }
             Telemetry.event(
                 "login_failed",
                 buildMap {
-                    put("reason", loginFailureReason(e))
+                    put("reason", reason)
                     put("phase", phase)
                     put("step", step)
                     put("attempt", attempts)
@@ -663,6 +704,8 @@ class RouterViewModel(
                     hint?.let { put("hint", it.code()) }
                     vendor?.let { put("vendor", it.code) }
                     if (precheck) put("precheck", "no_wifi")
+                    // Ответил как Zyxel, но модель не назвал: какие поля пришли — чтобы понять, что это за прошивка.
+                    if (model.isEmpty()) basic?.let { putAll(basicParams(it)) }
                 },
             )
             // Подсказка — только если на экране всё ещё эта ошибка: новых входов не было и адрес не меняли.
@@ -772,6 +815,7 @@ class RouterViewModel(
                     }
                 }
                 if (client !== c) return@launch
+                reportSection(c, section, null)
                 @Suppress("UNCHECKED_CAST")
                 if (section == Section.LOG) (result as Pair<List<LogEntry>, LineStats?>).let { applyLog(it.first, it.second) }
                 state.update {
@@ -787,11 +831,31 @@ class RouterViewModel(
                 }
             } catch (e: RouterException) {
                 if (sessionLost(e)) return@launch
+                reportSection(c, section, e)
                 state.update { it.copy(sectionErrors = it.sectionErrors + (section to text(e))) }
             } finally {
                 if (client === c) state.update { it.copy(sectionsBusy = it.sectionsBusy - section) }
             }
         }
+    }
+
+    /**
+     * Читается ли раздел на этой модели: одно событие на раздел и исход за сессию. По ним видно, какие разделы
+     * не работают на каких прошивках — и что чинить, чтобы поддержка модели была полной.
+     */
+    private fun reportSection(c: RouterApi, section: Section, e: RouterException?) {
+        if (state.value.demo || !reportedSections.add("${section.name}:${e?.let(::loginFailureReason) ?: "ok"}")) return
+        val model = state.value.snapshot?.model.orEmpty().ifEmpty { "unknown" }
+        if (e == null) {
+            Telemetry.event("section_loaded", mapOf("section" to section.name.lowercase(), "model" to model))
+            return
+        }
+        Telemetry.event("section_failed", buildMap {
+            put("section", section.name.lowercase())
+            put("model", model)
+            put("reason", loginFailureReason(e))
+            c.lastRequest?.let { put("endpoint", it.endpoint); put("http", it.status) }
+        })
     }
 
     fun loadParental(keepBanner: Boolean = false) = load(Section.PARENTAL, keepBanner)
@@ -944,4 +1008,23 @@ class RouterViewModel(
         }
         if (c != null && !s.demo) viewModelScope.launch(Dispatchers.IO) { c.logout() }
     }
+}
+
+/** Поля ответа `getBasicInformation` для аналитики: код, JSON ли это и имена полей (значения не берутся). */
+internal fun basicParams(t: BasicTrace): Map<String, Any> = mapOf("basic_http" to t.status, "basic_json" to if (t.json) "yes" else "no", "basic_keys" to t.keys.ifEmpty { "-" })
+
+/**
+ * Что за роутер и как он подключён — для события router_connected: тип линии, сети Wi-Fi, наличие гостевой сети и
+ * статистики DSL. Без имён сетей, адресов и устройств.
+ */
+internal fun routerDetails(s: RouterSnapshot): Map<String, Any> = buildMap {
+    put("link", s.linkType.ifEmpty { "unknown" }.take(30))
+    if (s.encapsulation.isNotEmpty()) put("encap", s.encapsulation.take(30))
+    put("internet", if (s.internetUp) "up" else "down")
+    put("wifi_n", s.wifi.size)
+    put("wifi_on", s.wifi.count { it.enabled })
+    put("bands", s.wifi.map { it.band.name.lowercase() }.distinct().sorted().joinToString(",").ifEmpty { "-" })
+    put("guest", if (s.wifi.any { it.guest }) "yes" else "no")
+    put("devices_n", s.devices.size)
+    put("dsl", if (s.downKbps > 0 || s.upKbps > 0) "yes" else "no")
 }

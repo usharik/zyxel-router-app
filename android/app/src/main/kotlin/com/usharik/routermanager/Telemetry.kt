@@ -9,6 +9,10 @@ interface TelemetrySink {
     fun recordException(error: Throwable)
     /** Сбор включается только после ответа формы согласия (см. [AdPacing.analyticsAllowed]). */
     fun setCollectionEnabled(enabled: Boolean) {}
+    /** Свойство пользователя Analytics (до 36 символов): по нему события делятся на группы — модель роутера, язык. */
+    fun setUserProperty(name: String, value: String) {}
+    /** Пользователь разрешил сбор: событие действительно уйдёт (в отладочной сборке оно всё равно отбрасывается). */
+    val collecting: Boolean get() = true
 }
 
 /**
@@ -25,6 +29,11 @@ object Telemetry {
 
     fun setCollectionEnabled(enabled: Boolean) { sink?.setCollectionEnabled(enabled) }
 
+    /** Разрешён ли сбор: от этого зависит, обещать ли пользователю, что его запрос дойдёт. */
+    val collecting: Boolean get() = sink?.collecting == true
+
+    fun userProperty(name: String, value: String) { sink?.setUserProperty(name, redact(value).take(MAX_PROPERTY)) }
+
     fun event(name: String, params: Map<String, Any> = emptyMap()) {
         sink?.logEvent(name, params.mapValues { (_, v) -> if (v is Number) v.toLong() else redact(v.toString()).take(MAX_VALUE) })
     }
@@ -35,10 +44,12 @@ object Telemetry {
     fun breadcrumb(message: String) { sink?.log(redact(message).take(MAX_LOG)) }
 
     /** Модель и прошивка роутера помогают разбирать сбои: формат API отличается между прошивками. */
-    fun router(model: String, firmware: String) {
+    fun router(model: String, firmware: String, details: Map<String, Any> = emptyMap()) {
         sink?.setCustomKey("router_model", model.take(MAX_VALUE))
         sink?.setCustomKey("router_firmware", firmware.take(MAX_VALUE))
-        event("router_connected", mapOf("model" to model.ifEmpty { "unknown" }, "firmware" to firmware.ifEmpty { "unknown" }))
+        userProperty("router_model", model.ifEmpty { "unknown" })
+        userProperty("ever_connected", "yes")
+        event("router_connected", mapOf("model" to model.ifEmpty { "unknown" }, "firmware" to firmware.ifEmpty { "unknown" }) + details)
     }
 
     /** Неожиданная ошибка: в Crashlytics без адресов в тексте, в Analytics — только название операции. */
@@ -50,6 +61,7 @@ object Telemetry {
 
     private const val MAX_VALUE = 100
     private const val MAX_LOG = 1000
+    private const val MAX_PROPERTY = 36
 }
 
 /** Причина ошибки входа одним словом, без текста от роутера. */
@@ -66,6 +78,7 @@ internal fun loginFailureReason(e: Throwable): String = when (e) {
     is RouterException.TooManySessions -> "too_many_sessions"
     is RouterException.BadLoginData -> "bad_login_data"
     is RouterException.LoginRejected -> "login_rejected"
+    is RouterException.UnsupportedRouter -> "unsupported_router"
     is RouterException.DataRefused -> "data_refused"
     is RouterException -> "failed"
     else -> "unexpected"

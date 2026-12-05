@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Скриншоты телефона для карточки Google Play на пяти языках, в демо-режиме и без рекламы.
+"""Скриншоты телефона для карточки Google Play на всех языках, в демо-режиме и без рекламы.
 
 Нужно: запущенный эмулятор (образ google_apis, нужен adb root), установленная debug-сборка
 (`./gradlew :app:installDebug`), ANDROID_SERIAL с серийным номером эмулятора (иначе скрипт откажется работать,
@@ -20,7 +20,12 @@ META = os.path.join(ROOT, "android/fastlane/metadata/android")
 PKG = "com.usharik.routermanager"
 # Язык карточки в fastlane → язык системы и папка values.
 LOCALES = [("en-US", "en-US", "values"), ("ru-RU", "ru-RU", "values-ru"), ("uk", "uk-UA", "values-uk"),
-           ("cs-CZ", "cs-CZ", "values-cs"), ("de-DE", "de-DE", "values-de")]
+           ("cs-CZ", "cs-CZ", "values-cs"), ("de-DE", "de-DE", "values-de"),
+           ("hi-IN", "hi-IN", "values-hi"), ("bn-BD", "bn-BD-u-nu-latn", "values-bn"), ("ar", "ar-EG-u-nu-latn", "values-ar"), ("sw", "sw-TZ", "values-sw")]
+# Для bn и ar системный язык с латинскими цифрами: так же пишет числа приложение (withLatinDigits), и часы не выбиваются.
+# Только выбранные языки карточки: `store_screenshots.py hi-IN ar`.
+if sys.argv[1:]:
+    LOCALES = [l for l in LOCALES if l[0] in sys.argv[1:]]
 
 if not os.environ.get("ANDROID_SERIAL", "").startswith("emulator-"):
     sys.exit("Задайте ANDROID_SERIAL=emulator-NNNN: скрипт меняет язык и экран устройства.")

@@ -1,0 +1,1 @@
+Nové jazyky: hindština, bengálština, arabština a svahilština. Pokud model routeru zatím není podporován, aplikace to jasně řekne a můžete nás požádat o jeho přidání.

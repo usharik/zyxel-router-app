@@ -128,10 +128,16 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { (application as ZyxelApp).let { RouterViewModel(it, connect = it.connectRouter) } } }
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(withLatinDigits(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (BuildConfig.DEBUG && intent.getBooleanExtra("screenshots", false)) ScreenshotMode.on = true
+        // На каком языке приложение на самом деле показано (перевода может не быть — тогда английский) и какой у телефона:
+        // так видно, каких переводов не хватает и как используются новые.
+        Telemetry.userProperty("app_lang", java.util.Locale.forLanguageTag(getString(R.string.locale_tag)).language)
+        Telemetry.userProperty("device_lang", resources.configuration.locales[0].language)
         val ads = (application as ZyxelApp).ads
         ads.start(this)
         setContent {
@@ -311,7 +317,7 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
         SwitchRow(stringResource(R.string.remember_password), s.remember) { v -> vm.edit { it.copy(remember = v) } }
         // TalkBack зачитывает ошибку входа сразу, как она появилась.
         s.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
-        s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress, onEnterAddress = {
+        s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress, vm::requestSupport, onEnterAddress = {
             addressField = addressField.copy(selection = TextRange(0, addressField.text.length))
             runCatching { addressFocus.requestFocus() }
         }) }
@@ -360,10 +366,12 @@ private fun rememberSecondsUntil(until: Long): Int {
  * настройки Wi-Fi (телефон в мобильной сети), ввести другой адрес, посмотреть, какие роутеры поддерживаются.
  */
 @Composable
-private fun LoginHint(hint: UnreachableHint, address: String, onUseAddress: () -> Unit, onEnterAddress: () -> Unit) {
+private fun LoginHint(hint: UnreachableHint, address: String, onUseAddress: () -> Unit, onRequestSupport: () -> Unit, onEnterAddress: () -> Unit) {
     val context = LocalContext.current
     val host = RouterClient.hostOf(address)
     var showSupported by rememberSaveable { mutableStateOf(false) }
+    // Просьба поддержать роутер — одна на подсказку: новая неудача с другим устройством снова покажет кнопку.
+    var supportRequested by rememberSaveable(hint.code(), (hint as? UnreachableHint.Unsupported)?.name) { mutableStateOf(false) }
     val text = when (hint) {
         UnreachableHint.NoWifi -> stringResource(R.string.hint_no_wifi)
         UnreachableHint.Vpn -> stringResource(R.string.hint_vpn)
@@ -372,10 +380,23 @@ private fun LoginHint(hint: UnreachableHint, address: String, onUseAddress: () -
         UnreachableHint.Generic -> stringResource(R.string.hint_generic)
         is UnreachableHint.NotZyxel -> stringResource(R.string.hint_not_zyxel, hint.vendor)
         UnreachableHint.ZyxelHttpOnly -> stringResource(R.string.hint_zyxel_http_only, host)
+        is UnreachableHint.Unsupported -> hint.name?.let { stringResource(R.string.hint_unsupported_named, it) } ?: stringResource(R.string.hint_unsupported)
     }
-    val wrongDevice = hint == UnreachableHint.NotResponding || hint == UnreachableHint.Generic || hint is UnreachableHint.NotZyxel
+    val wrongDevice = hint == UnreachableHint.NotResponding || hint == UnreachableHint.Generic || hint is UnreachableHint.NotZyxel || hint is UnreachableHint.Unsupported
+    // Кнопка — только если запрос правда уйдёт: при отказе от аналитики обещать «мы получили» нельзя.
+    val canRequestSupport = (hint is UnreachableHint.Unsupported || hint is UnreachableHint.NotZyxel) && Telemetry.collecting
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (canRequestSupport) {
+            if (supportRequested) {
+                Text(
+                    stringResource(R.string.request_support_sent), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                FilledTonalButton({ onRequestSupport(); supportRequested = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.request_support), textAlign = TextAlign.Center) }
+            }
+        }
         when {
             hint is UnreachableHint.OtherAddress ->
                 OutlinedButton(onUseAddress, Modifier.fillMaxWidth()) { Text(stringResource(R.string.hint_use_address, hint.gateway)) }
@@ -532,7 +553,11 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
                 TopAppBar(
                     title = {
                         Column {
-                            Text(stringResource(R.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // Длинное название (бенгальский, суахили) сначала уменьшается, а обрезается, только если и так не влезло.
+                            Text(
+                                stringResource(R.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 15.sp, maxFontSize = LocalTextStyle.current.fontSize),
+                            )
                             if (s.demo) Text(stringResource(R.string.demo_label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
                     },
@@ -1070,7 +1095,7 @@ private fun Wifi(s: RouterSnapshot, vm: RouterViewModel) {
             Box(if (shareable) Modifier.clickable { sharing = shareKey(w) } else Modifier) {
                 ListRow(
                     if (w.enabled) Icons.Default.Wifi else Icons.Default.WifiOff, w.enabled, w.ssid, w.guest,
-                    listOfNotNull(bandLabel(w.band), w.channel.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.channel, it) }, w.security.takeIf { it.isNotEmpty() }).joinToString(" · "),
+                    listOfNotNull(bandLabel(w.band), w.channel.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.channel, it) }, w.security.takeIf { it.isNotEmpty() }?.let { if (it.equals("None", ignoreCase = true)) stringResource(R.string.wifi_security_open) else it }).joinToString(" · "),
                     if (w.enabled) stringResource(R.string.wifi_on) else stringResource(R.string.wifi_off), "",
                     trailing = if (shareable) ({
                         IconButton({ sharing = shareKey(w) }) { Icon(Icons.Default.QrCode2, stringResource(R.string.share_wifi, w.ssid)) }
@@ -1159,7 +1184,7 @@ private fun ParentalScreen(s: UiState, vm: RouterViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "${pluralStringResource(R.plurals.devices_count, p.macs.size, p.macs.size)} · ${daysText(p.days, currentLocale())} · ${p.times.joinToString(", ")}",
+                                "${pluralStringResource(R.plurals.devices_count, p.macs.size, p.macs.size)} · ${daysText(p.days, currentLocale())} · ${p.times.joinToString(", ") { ltr(it) }}",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (p.blocksSites || p.blocksServices) {

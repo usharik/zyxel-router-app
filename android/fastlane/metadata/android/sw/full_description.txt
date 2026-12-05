@@ -1,0 +1,19 @@
+Programu isiyo rasmi ya kudhibiti ruta yako ya nyumbani ya Zyxel kutoka kwenye simu, moja kwa moja kupitia mtandao wako wa nyumbani.
+
+• Muhtasari: hali ya intaneti, IP ya nje, kasi ya laini, muda wa kufanya kazi.
+• Vifaa: kila kilichopo kwenye mtandao wako pamoja na aina, mawimbi ya Wi-Fi, matumizi ya data, IP na MAC. Vifaa vilivyotoka mtandaoni hubaki kwenye orodha. Vifaa visivyojulikana hutambuliwa kwa mtengenezaji na kwa taarifa vinazotoa kujihusu kwenye mtandao: jina, muundo, huduma.
+• Mitandao ya Wi-Fi: bendi, chaneli, usalama, mitandao ya wageni.
+• Shiriki mtandao wowote, ukiwemo wa wageni, kwa msimbo wa QR: nenosiri husomwa kutoka kwenye ruta pale tu unapoliomba na huenda tu kwenye programu unayoichagua.
+• Udhibiti wa wazazi: ratiba za siku na saa kwa vifaa ulivyochagua, huwashwa na kuzimwa kwa mguso mmoja.
+• Njia na rekodi za mfumo za ruta pamoja na takwimu za siku, wiki na mwezi.
+• Kuwasha ruta upya.
+
+Hakuna wingu wala akaunti: orodha za vifaa, mipangilio ya mtandao, manenosiri na rekodi za ruta yako haziondoki kwenye simu yako isipokuwa ukizishiriki wewe mwenyewe. Nenosiri la ruta huhifadhiwa kwa usimbaji fiche kwenye simu yako pekee.
+
+Huna ruta karibu? Gusa “Jaribu bila ruta” kwenye skrini ya kuingia ili uchunguze programu kwa data ya mfano iliyo ndani yake.
+
+Imejaribiwa kwenye VMG8623-T50B. Inatumia kiolesura kilekile cha wavuti kama ruta nyingine nyingi za Zyxel, kwa hivyo inatarajiwa kufanya kazi pia na miundo kama VMG8825-T50, VMG3625-T50B, VMG4005-B50A, AX7501-B0, EX5601-T1, NR5103E, NR5307, NR7101, NR7102, NR7302, FWA505, FWA510, FWA710, LTE3202-M437, LTE5398-M904, LTE7490-M904. Vipengele vinavyopatikana hutegemea muundo na programu dhibiti.
+
+Programu ni ya bila malipo na ina matangazo; ununuzi wa mara moja huyaondoa.
+
+Zyxel ni chapa ya biashara ya Zyxel Networks Corporation. Programu hii haihusiani na Zyxel wala haijaidhinishwa nayo.
