@@ -22,7 +22,7 @@ class AdPacingStore(context: Context) {
 
     fun changeSaved() = update(AdPacing::changeSaved)
     fun interstitialShown() = update { AdPacing.interstitialShown(it, now()) }
-    fun offerHandled() = update { AdPacing.offerHandled(it, now()) }
+    fun offerHandled(saleId: String?) = update { AdPacing.offerHandled(it, now(), saleId) }
     fun reviewAsked(version: Int) = update { AdPacing.reviewAsked(it, now(), version) }
 
     private fun update(change: (AdPacingState) -> AdPacingState) {
@@ -37,6 +37,7 @@ class AdPacingStore(context: Context) {
         offerHandledAt = prefs.getLong("offer_handled_at", 0),
         reviewAskedAt = prefs.getLong("review_asked_at", 0),
         reviewAskedVersion = prefs.getInt("review_asked_version", 0),
+        saleSeen = prefs.getString("sale_seen", "").orEmpty(),
     )
 
     private fun save(s: AdPacingState) = prefs.edit {
@@ -47,6 +48,7 @@ class AdPacingStore(context: Context) {
         putLong("offer_handled_at", s.offerHandledAt)
         putLong("review_asked_at", s.reviewAskedAt)
         putInt("review_asked_version", s.reviewAskedVersion)
+        putString("sale_seen", s.saleSeen)
     }
 
     companion object {

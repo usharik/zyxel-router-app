@@ -63,6 +63,10 @@
     <string name="offer_text">Jednorázový nákup natrvalo odstraní reklamy a podpoří vývoj.</string>
     <string name="remove_ads_for">Vypnout reklamy za %1$s</string>
     <string name="not_now">Teď ne</string>
+    <string name="menu_remove_ads_sale">Vypnout reklamy · %1$s (−%2$d %%)</string>
+    <string name="sale_title">Vánoční sleva %1$d %% na vypnutí reklam</string>
+    <string name="sale_text_until">Do %1$s stojí vypnutí reklam %2$s místo %3$s. Jednorázový nákup — a reklamy zmizí navždy.</string>
+    <string name="sale_text">Vypnutí reklam teď stojí %1$s místo %2$s. Jednorázový nákup — a reklamy zmizí navždy.</string>
     <string name="after_ad_title">Odstranit reklamy natrvalo?</string>
     <string name="after_ad_text">Jednorázový nákup vypne banner i celoobrazovkové reklamy na všech vašich zařízeních s tímto účtem Google.</string>
     <string name="version">Verze %1$s</string>

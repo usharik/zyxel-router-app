@@ -63,6 +63,10 @@
     <string name="offer_text">Ein einmaliger Kauf entfernt die Werbung dauerhaft und unterstützt die Entwicklung.</string>
     <string name="remove_ads_for">Werbung für %1$s entfernen</string>
     <string name="not_now">Nicht jetzt</string>
+    <string name="menu_remove_ads_sale">Werbung entfernen · %1$s (−%2$d %%)</string>
+    <string name="sale_title">Weihnachtsrabatt: %1$d %% auf Werbefreiheit</string>
+    <string name="sale_text_until">Bis %1$s kostet das Entfernen der Werbung %2$s statt %3$s. Einmaliger Kauf – für immer werbefrei.</string>
+    <string name="sale_text">Das Entfernen der Werbung kostet jetzt %1$s statt %2$s. Einmaliger Kauf – für immer werbefrei.</string>
     <string name="after_ad_title">Werbung dauerhaft entfernen?</string>
     <string name="after_ad_text">Ein einmaliger Kauf schaltet Banner und Vollbildwerbung auf allen Ihren Geräten mit diesem Google-Konto ab.</string>
     <string name="version">Version %1$s</string>

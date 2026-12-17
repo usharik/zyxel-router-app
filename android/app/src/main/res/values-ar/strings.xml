@@ -63,6 +63,10 @@
     <string name="offer_text">عملية شراء واحدة تزيل الإعلانات نهائيًا وتدعم تطوير التطبيق.</string>
     <string name="remove_ads_for">إزالة الإعلانات مقابل ⁨%1$s⁩</string>
     <string name="not_now">ليس الآن</string>
+    <string name="menu_remove_ads_sale">إزالة الإعلانات · %1$s (−%2$d%%)</string>
+    <string name="sale_title">تخفيض عيد الميلاد: خصم %1$d%% على إزالة الإعلانات</string>
+    <string name="sale_text_until">حتى %1$s، تكلفة إزالة الإعلانات %2$s بدلًا من %3$s. شراء لمرة واحدة — بلا إعلانات إلى الأبد.</string>
+    <string name="sale_text">تكلفة إزالة الإعلانات الآن %1$s بدلًا من %2$s. شراء لمرة واحدة — بلا إعلانات إلى الأبد.</string>
     <string name="after_ad_title">إزالة الإعلانات نهائيًا؟</string>
     <string name="after_ad_text">عملية شراء واحدة توقف إعلانات الشريط والإعلانات بملء الشاشة على جميع أجهزتك المرتبطة بحساب Google هذا.</string>
     <string name="version">الإصدار ⁨%1$s⁩</string>

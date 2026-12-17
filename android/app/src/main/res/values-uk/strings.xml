@@ -63,6 +63,10 @@
     <string name="offer_text">Одноразова покупка назавжди прибирає рекламу й допомагає розвивати застосунок.</string>
     <string name="remove_ads_for">Вимкнути рекламу за %1$s</string>
     <string name="not_now">Не зараз</string>
+    <string name="menu_remove_ads_sale">Вимкнути рекламу · %1$s (−%2$d%%)</string>
+    <string name="sale_title">Різдвяна знижка %1$d%% на вимкнення реклами</string>
+    <string name="sale_text_until">До %1$s вимкнення реклами коштує %2$s замість %3$s. Разова покупка — і реклами більше не буде.</string>
+    <string name="sale_text">Зараз вимкнення реклами коштує %1$s замість %2$s. Разова покупка — і реклами більше не буде.</string>
     <string name="after_ad_title">Прибрати рекламу назавжди?</string>
     <string name="after_ad_text">Одноразова покупка вимикає банер і повноекранну рекламу на всіх ваших пристроях із цим обліковим записом Google.</string>
     <string name="version">Версія %1$s</string>

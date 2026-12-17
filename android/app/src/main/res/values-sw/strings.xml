@@ -63,6 +63,10 @@
     <string name="offer_text">Ununuzi wa mara moja huondoa matangazo kabisa na kusaidia uendelezaji wa programu.</string>
     <string name="remove_ads_for">Ondoa matangazo kwa %1$s</string>
     <string name="not_now">Si sasa</string>
+    <string name="menu_remove_ads_sale">Ondoa matangazo · %1$s (−%2$d%%)</string>
+    <string name="sale_title">Punguzo la Krismasi: %1$d%% kuondoa matangazo</string>
+    <string name="sale_text_until">Hadi %1$s, kuondoa matangazo kunagharimu %2$s badala ya %3$s. Ununuzi wa mara moja — bila matangazo milele.</string>
+    <string name="sale_text">Sasa kuondoa matangazo kunagharimu %1$s badala ya %2$s. Ununuzi wa mara moja — bila matangazo milele.</string>
     <string name="after_ad_title">Ondoa matangazo kabisa?</string>
     <string name="after_ad_text">Ununuzi wa mara moja huzima bango na matangazo ya skrini nzima kwenye vifaa vyako vyote vyenye akaunti hii ya Google.</string>
     <string name="version">Toleo %1$s</string>

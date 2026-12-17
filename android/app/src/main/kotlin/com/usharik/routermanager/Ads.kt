@@ -108,15 +108,16 @@ class AdsController(app: Application, val purchases: PlayPurchases, val pacing: 
 
     fun buyRemoveAds(activity: Activity, source: String): Boolean {
         // Ответ на предложение после рекламы засчитывается сразу; карточка на «Обзоре» остаётся, если покупку отменили.
-        if (source != "card") pacing.offerHandled()
+        if (source != "card") pacing.offerHandled(purchases.offer.value.sale?.offerId)
         afterAdOffer = false
         return purchases.launchRemoveAds(activity, source)
     }
 
     fun dismissOffer() {
-        pacing.offerHandled()
+        val sale = purchases.offer.value.sale
+        pacing.offerHandled(sale?.offerId)
         afterAdOffer = false
-        Telemetry.event("remove_ads_offer_dismissed")
+        Telemetry.event("remove_ads_offer_dismissed", sale?.let { mapOf("offer_id" to it.offerId) }.orEmpty())
     }
 
     /** Окно оценки Google Play постоянному пользователю; Play сам решает, показать ли его. Не в одну сессию с рекламой. */

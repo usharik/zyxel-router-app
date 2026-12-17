@@ -123,4 +123,46 @@ class MonetizationTest {
         assertFalse("пользователь вернулся через минуту", AdPacing.breakFresh(1_000, 61_000))
         assertFalse("часы ушли назад", AdPacing.breakFresh(5_000, 1_000))
     }
+
+    private val base = OfferSnapshot(offerId = null, token = "base", formattedPrice = "$1.99", priceMicros = 1_990_000)
+    private val christmas = OfferSnapshot(
+        offerId = "christmas-2026", token = "xmas", formattedPrice = "$1.19", priceMicros = 1_190_000,
+        fullPriceMicros = 1_990_000, percent = 40, startsAt = t0, endsAt = t0 + 7 * day,
+    )
+
+    @Test fun saleOfferIsChosenOnlyWhileActive() {
+        val during = RemoveAdsOffers.choose(listOf(base, christmas), t0 + day)!!
+        assertEquals("xmas", during.offer.token)
+        assertEquals(RemoveAdsSale("christmas-2026", 40, "$1.99", t0 + 7 * day), during.sale)
+        listOf(t0 - 1, t0 + 7 * day).forEach { now ->
+            val outside = RemoveAdsOffers.choose(listOf(base, christmas), now)!!
+            assertEquals("base", outside.offer.token)
+            assertEquals(null, outside.sale)
+        }
+    }
+
+    @Test fun salePercentComputedWhenPlayOmitsIt() {
+        val sale = RemoveAdsOffers.choose(listOf(base, christmas.copy(percent = null, fullPriceMicros = null)), t0)!!.sale!!
+        assertEquals(40, sale.percent)
+    }
+
+    @Test fun noOffersOrOnlyBaseMeansNoSale() {
+        assertEquals(null, RemoveAdsOffers.choose(emptyList(), t0))
+        assertEquals(null, RemoveAdsOffers.choose(listOf(base), t0)!!.sale)
+        // Без базовой цены нечего зачёркивать: предложение берётся, но скидкой не объявляется.
+        assertEquals(null, RemoveAdsOffers.choose(listOf(christmas), t0)!!.sale)
+    }
+
+    @Test fun saleAnnouncedToEveryoneOncePerSale() {
+        val newcomer = AdPacingState(firstLaunchAt = t0, sessions = 0)
+        assertFalse(AdPacing.offerDue(newcomer, t0))
+        assertTrue(AdPacing.saleOfferDue(newcomer, "christmas-2026"))
+        // Недавний ответ на обычное предложение не мешает объявить скидку.
+        val handledPlain = AdPacing.offerHandled(regular, t0)
+        assertTrue(AdPacing.saleOfferDue(handledPlain, "christmas-2026"))
+        val seen = AdPacing.offerHandled(handledPlain, t0 + day, "christmas-2026")
+        assertFalse(AdPacing.saleOfferDue(seen, "christmas-2026"))
+        assertTrue(AdPacing.saleOfferDue(seen, "easter-2027"))
+        assertEquals("christmas-2026", AdPacing.offerHandled(seen, t0 + 2 * day).saleSeen)
+    }
 }
