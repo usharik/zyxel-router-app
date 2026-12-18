@@ -33,13 +33,16 @@ def token
   ).fetch_access_token!["access_token"]
 end
 
-def call(method, url, body = nil)
+# missing_ok: a 404 answer returns nil instead of aborting (every other error still aborts).
+def call(method, url, body = nil, missing_ok: false)
   uri = URI(url)
   request = Net::HTTP.const_get(method.capitalize).new(uri)
   request["Authorization"] = "Bearer #{token}"
   request["Content-Type"] = "application/json"
   request.body = JSON.generate(body) if body
   response = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(request) }
+  return nil if missing_ok && response.is_a?(Net::HTTPNotFound)
+
   abort "#{method} #{uri.path} -> #{response.code}\n#{response.body}" unless response.is_a?(Net::HTTPSuccess)
   response.body.to_s.empty? ? {} : JSON.parse(response.body)
 end
@@ -50,7 +53,8 @@ def money(currency, amount)
 end
 
 if ARGV.empty?
-  puts JSON.pretty_generate(call(:get, "#{API}/oneTimeProducts/#{PRODUCT_ID}"))
+  product = call(:get, "#{API}/oneTimeProducts/#{PRODUCT_ID}", missing_ok: true)
+  puts(product ? JSON.pretty_generate(product) : "Product #{PRODUCT_ID} does not exist in Play yet: a run with a price would create it.")
   exit
 end
 
