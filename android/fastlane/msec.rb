@@ -8,7 +8,9 @@
 #   Msec.require_env!("ANDROID_UPLOAD_KEYSTORE_PATH", "PLAY_STORE_JSON_KEY_PATH")
 #   Msec.firebase!(android: "app/google-services.json")
 #   Msec.verify_aab!(aab)
-#   Msec.play_dry_run(self, package: "com.example", track: "internal", aab: aab) if Msec.dry_run?(options)
+#   lane :deploy do |options|
+#     opts = Msec.lane_options!(options, :track)   # first line of every lane: unknown options stop the lane
+#     Msec.play_dry_run(self, package: "com.example", track: opts[:track], aab: aab) if opts[:dry_run]
 #
 # Rule for every method here: a secret VALUE is never printed, only names, paths and public fingerprints.
 require "base64"
@@ -34,16 +36,68 @@ module Msec
                    "(it wraps `msec run <slug> -- bundle exec fastlane …` and takes the secrets from Infisical).")
   end
 
+  # FIRST LINE OF EVERY LANE: `opts = Msec.lane_options!(options, :track, :rollout)`, then use `opts`, not `options`.
+  # A whitelist that FAILS CLOSED. fastlane hands every key:value of the command line to the lane, whatever the key
+  # is, so a lane that only looks for the keys it knows silently ignores a typo, and `dryRun:true` or `dryrun:true`
+  # used to become a real upload.
+  #   - `allowed` is the exact list of option names the lane supports; `dry_run` is always allowed in addition;
+  #   - a key that is not in the list stops the lane with the list of the allowed options;
+  #   - a key that is a spelling of dry_run (dryRun, dryrun, DRY_RUN, dry-run: see dry_run_key?) but is not exactly
+  #     `dry_run` stops the lane with its own message;
+  #   - the same option under a symbol and a string key with different values stops the lane;
+  #   - the dry_run value is checked by dry_run? (so `dry_run:treu` stops the lane too).
+  # Returns a FROZEN Hash with symbol keys: the given options plus :dry_run, which is always present and is
+  # true or false. Keys and values are options, not secrets: the keys are printed (shortened), the values are not.
+  def lane_options!(options, *allowed)
+    options = {} if options.nil?
+    UI.user_error!("Lane options must be a Hash, got #{options.class}. Nothing was uploaded.") unless options.respond_to?(:each_pair)
+    allowed = (allowed.flatten.map { |name| name.to_s.to_sym } + [:dry_run]).uniq
+    supported = allowed.map { |name| "#{name}:" }.join(", ")
+    result = {}
+    options.each_pair do |key, value|
+      name = key.to_s
+      shown = name[0, 40].inspect
+      if name != "dry_run" && dry_run_key?(name)
+        UI.user_error!("Option #{shown} is not understood: the dry-run option is spelled exactly dry_run:true / dry_run:false. " \
+                       "Nothing was uploaded.")
+      end
+      unless allowed.include?(name.to_sym)
+        UI.user_error!("Unknown option #{shown} for this lane. Supported options: #{supported}. Nothing was uploaded.")
+      end
+      next if name == "dry_run" # checked as a whole by dry_run? below
+
+      if result.key?(name.to_sym) && result[name.to_sym] != value
+        UI.user_error!("Option #{shown} is given twice (symbol and string key) with different values. Nothing was uploaded.")
+      end
+      result[name.to_sym] = value
+    end
+    result[:dry_run] = dry_run?(options)
+    result.freeze
+  end
+
   # dry_run:true on the command line arrives as true or as a string, depending on how the lane was called.
   # FAILS CLOSED: only true / "true" / "1" / "yes" mean a dry run and only an absent option, nil, false / "false" /
   # "0" / "no" mean a real run. Anything else (a typo such as dry_run:treu, "on", an empty value, a symbol and a
-  # string key that disagree) stops the lane instead of silently selecting the real upload.
+  # string key that disagree) stops the lane instead of silently selecting the real upload. So does a misspelled
+  # KEY (dryRun:true, dryrun:true, DRY_RUN:true …): it would otherwise be an ignored option, i.e. a real upload.
+  # Lanes normally do not call this directly: they read `opts[:dry_run]` from lane_options!.
   def dry_run?(options)
     options = {} if options.nil?
     UI.user_error!("dry_run: lane options must be a Hash, got #{options.class}") unless options.respond_to?(:key?)
+    wrong = options.respond_to?(:keys) ? options.keys.find { |key| key.to_s != "dry_run" && dry_run_key?(key) } : nil
+    if wrong
+      UI.user_error!("Option #{wrong.to_s[0, 40].inspect} is not understood: the dry-run option is spelled exactly " \
+                     "dry_run:true / dry_run:false. Nothing was uploaded.")
+    end
     values = [:dry_run, "dry_run"].select { |key| options.key?(key) }.map { |key| dry_run_value(options[key]) }
     UI.user_error!("dry_run is given twice (symbol and string key) with different values; nothing was uploaded") if values.uniq.size > 1
     values.first || false
+  end
+
+  # True for every spelling of the dry-run option name: letters and digits only, lower case, must give "dryrun"
+  # (dry_run, dryRun, dryrun, DRY_RUN, dry-run, "dry run" …). Only the exact `dry_run` is accepted as an option.
+  def dry_run_key?(key)
+    key.to_s.downcase.gsub(/[^a-z0-9]/, "") == "dryrun"
   end
 
   def dry_run_value(value)
@@ -168,6 +222,22 @@ module Msec
     end
     UI.success("DRY RUN: Play validated versionCode #{version_code} for track #{track}. Nothing was published.")
     max
+  end
+
+  # Second lock for a dry run of any lane that talks to Play through supply (upload_to_play_store with
+  # validate_only: true, track promotion, metadata …): while the block runs, Supply::Client#commit_current_edit!
+  # raises "DRY RUN: committing a Play edit is blocked", so an edit can be opened, filled and validated but never
+  # committed, even if an option of the action was wrong. play_dry_run uses it itself; call it from a lane as
+  #   Msec.block_play_commit { upload_to_play_store(validate_only: true, …) }
+  # It covers only supply in this process: not other Play clients, child processes (own scripts) or App Store Connect.
+  # Returns the value of the block; the lock is released when the block ends, also on an error.
+  def block_play_commit
+    require "supply"
+    Supply::Client.prepend(NoCommit) unless Supply::Client.ancestors.include?(NoCommit)
+    NoCommit.active = true
+    yield
+  ensure
+    NoCommit.active = false
   end
 
   # ---- internals -----------------------------------------------------------------------------------------
@@ -402,16 +472,7 @@ module Msec
     fields
   end
 
-  # Makes Supply::Client#commit_current_edit! raise while the block runs (belt and braces for validate_only).
-  def block_play_commit
-    require "supply"
-    Supply::Client.prepend(NoCommit) unless Supply::Client.ancestors.include?(NoCommit)
-    NoCommit.active = true
-    yield
-  ensure
-    NoCommit.active = false
-  end
-
+  # The prepended guard behind block_play_commit.
   module NoCommit
     class << self
       attr_accessor :active

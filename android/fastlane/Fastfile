@@ -18,20 +18,25 @@ SIGNING_ENV = %w[ANDROID_UPLOAD_KEYSTORE_PATH ANDROID_UPLOAD_KEYSTORE_PASSWORD A
 
 platform :android do
   desc "Проверить ключ Play API и доступ к приложению (только чтение)"
-  lane :check_access do
+  lane :check_access do |options|
+    Msec.lane_options!(options)
     Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
     validate_play_store_json_key
-    tracks = google_play_track_version_codes(track: "internal") rescue nil
-    UI.success(tracks ? "Доступ к приложению есть; internal: #{tracks.inspect}" : "Ключ рабочий, но доступа к приложению нет (Play Console → Пользователи и разрешения)")
+    # Ошибка здесь роняет дорожку: 401 — ключ не принят (аутентификация), 403 — у сервисного аккаунта нет доступа
+    # к приложению (Play Console → Пользователи и разрешения), прочее — сеть или API.
+    tracks = google_play_track_version_codes(track: "internal")
+    UI.success("Доступ к приложению есть; internal: #{tracks.inspect}")
   end
 
   desc "Локальные unit-тесты и lint (секреты не нужны)"
-  lane :test do
+  lane :test do |options|
+    Msec.lane_options!(options)
     gradle(project_dir: PROJECT_ROOT, task: ":app:testDebugUnitTest :app:lintDebug")
   end
 
   desc "Подписанный release AAB с проверкой сертификата подписи (без тестов и без загрузки)"
-  lane :build do
+  lane :build do |options|
+    Msec.lane_options!(options)
     Msec.require_env!(SIGNING_ENV)
     Msec.firebase!(android: "app/google-services.json")
     gradle(project_dir: PROJECT_ROOT, task: ":app:bundleRelease")   # упадёт, если release не готов (checkReleaseConfig)
@@ -41,9 +46,10 @@ platform :android do
   desc "Тесты, сборка и загрузка в трек: track:internal|alpha|beta|production (по умолчанию internal); " \
        "dry_run:true только проверяет доступ и AAB, ничего не публикует"
   lane :deploy do |options|
-    track = (options[:track] || "internal").to_s
+    opts = Msec.lane_options!(options, :track)
+    track = (opts[:track] || "internal").to_s
     UI.user_error!("Неизвестный трек #{track}: нужен один из #{Msec::PLAY_TRACKS.join(', ')}") unless Msec::PLAY_TRACKS.include?(track)
-    dry_run = Msec.dry_run?(options)   # до сборки: опечатка в dry_run останавливает дорожку сразу
+    dry_run = opts[:dry_run]
     Msec.require_env!(SIGNING_ENV, "PLAY_STORE_JSON_KEY_PATH")
     test
     build
@@ -56,26 +62,30 @@ platform :android do
 
   desc "То же, что deploy track:internal (внутреннее тестирование)"
   lane :internal do |options|
-    deploy(track: "internal", dry_run: options[:dry_run])
+    deploy(track: "internal", dry_run: Msec.lane_options!(options)[:dry_run])
   end
 
   desc "То же, что deploy track:alpha (закрытое тестирование): нужно 12 тестировщиков на 14 дней перед продакшном"
   lane :closed do |options|
-    deploy(track: "alpha", dry_run: options[:dry_run])
+    deploy(track: "alpha", dry_run: Msec.lane_options!(options)[:dry_run])
   end
 
-  desc "Перенести выпуск между треками без новой сборки: from:internal to:alpha|production; " \
+  desc "Перенести выпуск между треками без новой сборки: from:internal to:alpha|production " \
+       "[source_status:completed|draft — статус выпуска в исходном треке, по умолчанию completed]; " \
        "dry_run:true только проверяет перенос в Play (validate_only), ничего не публикует"
   lane :promote do |options|
-    dry_run = Msec.dry_run?(options)
+    opts = Msec.lane_options!(options, :from, :to, :source_status)
+    dry_run = opts[:dry_run]
     Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
-    from = (options[:from] || "internal").to_s
-    to = (options[:to] || "alpha").to_s
+    from = (opts[:from] || "internal").to_s
+    to = (opts[:to] || "alpha").to_s
     UI.user_error!("Неизвестный трек #{from} / #{to}") unless Msec::PLAY_TRACKS.include?(from) && Msec::PLAY_TRACKS.include?(to)
     play_change(
       dry_run,
-      # release_status выбирает выпуск в исходном треке, track_promote_release_status задаёт статус в целевом.
-      track: from, track_promote_to: to, release_status: release_status, track_promote_release_status: release_status,
+      # release_status выбирает выпуск в исходном треке по его статусу (по умолчанию completed, иначе
+      # source_status:draft); track_promote_release_status задаёт статус в целевом треке (RELEASE_STATUS).
+      track: from, track_promote_to: to, release_status: (opts[:source_status] || "completed").to_s,
+      track_promote_release_status: release_status,
       skip_upload_aab: true, skip_upload_apk: true, skip_upload_metadata: true,
       skip_upload_changelogs: true, skip_upload_images: true, skip_upload_screenshots: true,
     )
@@ -84,7 +94,7 @@ platform :android do
   desc "Тексты карточки, значок, обложка и скриншоты из fastlane/metadata (без сборки); " \
        "dry_run:true только проверяет правку в Play (validate_only), ничего не публикует"
   lane :metadata do |options|
-    dry_run = Msec.dry_run?(options)
+    dry_run = Msec.lane_options!(options)[:dry_run]
     Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
     # supply привязывает правку карточки к выпуску: берём последний выпуск внутреннего тестирования.
     version_code = google_play_track_version_codes(track: "internal").max
@@ -100,20 +110,22 @@ platform :android do
   desc "Разовая покупка remove_ads (после первой загрузки AAB): product price:1.99; " \
        "dry_run:true только показывает товар, как он есть в Play (чтение), ничего не меняет"
   lane :product do |options|
-    dry_run = Msec.dry_run?(options)
+    opts = Msec.lane_options!(options, :price)
+    dry_run = opts[:dry_run]
     Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
     tool = File.join(PROJECT_ROOT, "..", "tools", "play-remove-ads-product.rb")
     if dry_run
       sh("ruby", tool)   # без аргументов скрипт только читает товар
       UI.success("DRY RUN: товар только прочитан, ничего не изменено.")
     else
-      sh("ruby", tool, (options[:price] || "1.99").to_s)
+      sh("ruby", tool, (opts[:price] || "1.99").to_s)
     end
   end
 
   private_lane :upload_aab do |options|
+    opts = Msec.lane_options!(options, :track)
     upload_to_play_store(
-      track: options[:track],
+      track: opts[:track],
       aab: File.join(PROJECT_ROOT, AAB),
       release_status: release_status,
       skip_upload_apk: true,

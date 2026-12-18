@@ -28,7 +28,18 @@ App slug: `routermanager` · Android package: `com.usharik.routermanager` · iOS
   A dry run publishes nothing: it does not commit a Play edit and does not upload to App Store Connect.
   The option is strict: only `dry_run:true` (or `1`/`yes`) is a dry run and only an absent option or
   `dry_run:false` (`0`/`no`) is a real run. Any other value (a typo such as `dry_run:treu`) stops the lane with
-  `Invalid dry_run value` before anything is uploaded. Lanes must read it through `Msec.dry_run?(options)`.
+  `Invalid dry_run value` before anything is uploaded.
+- **Options are a whitelist, in the script and in the lanes.** `scripts/release.sh` accepts only
+  `[platform] lane key:value …` (lower-case names, each key once). It rejects every argument that starts with `-`
+  (fastlane options such as `--env`, `--verbose`, `--troubleshoot` cannot be passed through it), bare words after the
+  lane, and every other spelling of the dry-run option (`dry_run=true`, `dry_run`, `dryRun:true`, `dryrun:true`,
+  `--dry-run`). Do not weaken or bypass this check, and do not call `bundle exec fastlane` directly for a lane that
+  needs secrets.
+- **Every lane starts with `opts = Msec.lane_options!(options, :key1, :key2, …)`** listing exactly the options it
+  supports (`dry_run` is always allowed), and then reads only `opts` (`opts[:dry_run]` is always `true` or `false`).
+  An option the lane does not list, or a misspelled `dry_run` key, stops the lane before anything is uploaded. This is
+  mandatory for lanes that change anything in Play / App Store Connect and expected for the others. When you add an
+  option to a lane, add it to that list; when a lane calls another lane, pass only the keys that lane supports.
 - Deploy only through the fastlane lanes below. No manual uploads, no ad-hoc `curl`/API calls to Play or App Store Connect.
 - `fastlane/msec.rb` is an identical copy of `~/dev/mobile-secrets/templates/fastlane/msec.rb`. Do not edit it here.
 
@@ -58,9 +69,9 @@ Project-specific lanes (all through `scripts/release.sh android …`):
 
 | Lane | What it does |
 |---|---|
-| `check_access` | Read-only check of the Play service-account key and of its access to the app. |
+| `check_access` | Read-only check of the Play service-account key and of its access to the app; fails on any authentication, permission or network error. |
 | `internal` / `closed` | Aliases of `deploy track:internal` / `deploy track:alpha`; both accept `dry_run:true`. |
-| `promote from:internal to:alpha\|production [dry_run:true]` | Moves a release between tracks without a rebuild. `dry_run:true` only validates the move in Play (`validate_only`). **Publishes** otherwise. |
+| `promote from:internal to:alpha\|production [source_status:draft] [dry_run:true]` | Moves a release between tracks without a rebuild. The source release is the `completed` one on `from` (`source_status:` picks another status); its status on `to` is `RELEASE_STATUS` (default `completed`). `dry_run:true` only validates the move in Play (`validate_only`). **Publishes** otherwise. |
 | `metadata [dry_run:true]` | Uploads the store listing texts and graphics from `fastlane/metadata`. `dry_run:true` only validates the change in Play (`validate_only`). **Publishes** otherwise. |
 | `product price:1.99 [dry_run:true]` | Creates or updates the one-time product `remove_ads` (`tools/play-remove-ads-product.rb`). `dry_run:true` only reads and prints the product. **Publishes** otherwise. |
 
@@ -111,10 +122,13 @@ Adding or rotating secrets is the owner's job: propose the change, do not do it 
 | `msec` not found | `git clone` the owner's `mobile-secrets` repository into `~/dev/mobile-secrets` (the script falls back to `~/dev/mobile-secrets/bin/msec`), or set `MSEC=/path/to/msec`. |
 | `… is not git-ignored (or is already tracked)` | Add the Firebase config path to `.gitignore` and `git rm --cached` it. Never commit the file to make the error go away. |
 | `Invalid dry_run value …` | The `dry_run:` option is misspelled. Nothing was uploaded; rerun with `dry_run:true` (or without the option only if the owner asked for a real upload). |
+| `Unknown option "…" for this lane. Supported options: …` | The lane got a `key:value` it does not support (usually a typo). Nothing was uploaded; use one of the listed options. If the option is new, add it to the lane's `Msec.lane_options!` list; never remove the check. |
+| `Option "…" is not understood: the dry-run option is spelled exactly dry_run:true` | A variant such as `dryRun:true` / `dryrun:true` was passed. Nothing was uploaded; rerun with `dry_run:true`. |
+| `release.sh: …` (exit code 2), e.g. options not supported / not in `key:value` form / key repeated | `scripts/release.sh` refused the arguments before starting fastlane, so nothing ran. Use `[platform] lane key:value …` only; no `--options`. |
 | `… is a symlink; refusing to write a Firebase config through a link` | The Firebase config path (or a directory above it) is a symlink. Remove the link; the lane writes a regular file there. Do not point the path elsewhere. |
 | `… is not fully signed` / `failed signature verification` / `different signers` | **Stop and report to the owner.** The AAB has entries without a valid signature, was changed after signing, or has more than one signer. Rebuild with `scripts/release.sh android build`; never upload such a bundle or bypass `Msec.verify_aab!`. |
 | `Cannot verify the AAB signature: … JDK 11+ is required` | `Msec.verify_aab!` runs a small Java verifier with `java` (`$JAVA_HOME/bin/java` if set). Use the JDK the Android build uses. |
 | `… is signed with the wrong key` (fingerprint mismatch) | **Stop and report to the owner.** The AAB was not signed with the upload keystore from Infisical (wrong keystore, debug key or the legacy fallback). Do not "fix" it by changing `ANDROID_UPLOAD_CERT_SHA256`, by editing or skipping `Msec.verify_aab!`, or by re-signing by hand. |
 | `google-services.json is for X, not for com.usharik.routermanager` | The Firebase secret in Infisical belongs to another app. Stop and report it. |
 | Dry run says the validation upload was skipped | The versionCode is not above the published one. That is expected for an unchanged version; bump the version if you need Play to validate the bundle. |
-| Play API 401/403 in the access check | The service account has no access to `com.usharik.routermanager`. Report it to the owner; do not create or request another key. |
+| Play API error in the access check (`check_access` or a dry run fails) | 401 / `invalid_grant`: the service-account key itself is not accepted (authentication). 403: the key works, but the account has no access to `com.usharik.routermanager` (Play Console → Users and permissions). Anything else is the network or the API. In every case report it to the owner; do not create or request another key. |
