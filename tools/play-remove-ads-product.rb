@@ -5,8 +5,14 @@
 #   tools/play-remove-ads-product.rb            # show the product as Play has it
 #   tools/play-remove-ads-product.rb 2.99       # upsert with a USD base price, converted to every region
 #
-# Uses the Play service-account key at PLAY_STORE_JSON_KEY_PATH (default: android/play-api-key.json). Fastlane does not
-# cover the monetization.onetimeproducts API, hence this script.
+# Uses the Play service-account key at PLAY_STORE_JSON_KEY_PATH, which android/scripts/release.sh takes from Infisical:
+#   android/scripts/release.sh android product price:2.99
+# Fastlane does not cover the monetization.onetimeproducts API, hence this script.
+if ARGV.size > 1 || (ARGV.size == 1 && ARGV[0] !~ /\A\d+(\.\d{1,2})?\z/)
+  warn "usage: #{File.basename($0)} [<usd price, e.g. 2.99>]  (no other arguments; no dry-run mode: use the product lane)"
+  exit 2
+end
+
 require "googleauth"
 require "json"
 require "net/http"
@@ -25,19 +31,23 @@ LISTINGS = {
 }.freeze
 
 def token
-  key = ENV["PLAY_STORE_JSON_KEY_PATH"] || File.expand_path("../android/play-api-key.json", __dir__)
+  key = ENV["PLAY_STORE_JSON_KEY_PATH"].to_s
+  abort("PLAY_STORE_JSON_KEY_PATH is not set: run through android/scripts/release.sh android product") if key.empty?
   Google::Auth::ServiceAccountCredentials.make_creds(
     json_key_io: File.open(key), scope: "https://www.googleapis.com/auth/androidpublisher",
   ).fetch_access_token!["access_token"]
 end
 
-def call(method, url, body = nil)
+# missing_ok: a 404 answer returns nil instead of aborting (every other error still aborts).
+def call(method, url, body = nil, missing_ok: false)
   uri = URI(url)
   request = Net::HTTP.const_get(method.capitalize).new(uri)
   request["Authorization"] = "Bearer #{token}"
   request["Content-Type"] = "application/json"
   request.body = JSON.generate(body) if body
   response = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(request) }
+  return nil if missing_ok && response.is_a?(Net::HTTPNotFound)
+
   abort "#{method} #{uri.path} -> #{response.code}\n#{response.body}" unless response.is_a?(Net::HTTPSuccess)
   response.body.to_s.empty? ? {} : JSON.parse(response.body)
 end
@@ -48,7 +58,8 @@ def money(currency, amount)
 end
 
 if ARGV.empty?
-  puts JSON.pretty_generate(call(:get, "#{API}/oneTimeProducts/#{PRODUCT_ID}"))
+  product = call(:get, "#{API}/oneTimeProducts/#{PRODUCT_ID}", missing_ok: true)
+  puts(product ? JSON.pretty_generate(product) : "Product #{PRODUCT_ID} does not exist in Play yet: a run with a price would create it.")
   exit
 end
 

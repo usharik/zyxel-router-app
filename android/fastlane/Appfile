@@ -1,2 +1,3 @@
-json_key_file(ENV["PLAY_STORE_JSON_KEY_PATH"] || File.expand_path("../play-api-key.json", __dir__))
+# Ключ сервисного аккаунта Play приходит из Infisical: scripts/release.sh задаёт PLAY_STORE_JSON_KEY_PATH.
+json_key_file(ENV["PLAY_STORE_JSON_KEY_PATH"])
 package_name("com.usharik.routermanager")

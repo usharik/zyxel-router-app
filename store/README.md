@@ -7,29 +7,36 @@
 - Карточка загружена через Fastlane на 5 языках: тексты, значок 512×512, обложка 1024×500, по 5 скриншотов.
 - Разовая покупка `remove_ads` создана и активирована: базовая цена 1,99 USD, 174 региона.
 - Firebase: `android/app/google-services.json` (проект `router-manager-for-zyxel`). AdMob: приложение `ca-app-pub-6420074467468909~9463913628`, баннер `…/8215953120`. Межстраничного блока нет: пустой ID в `ads.xml` выключает полноэкранную рекламу.
-- Ключ загрузки: `~/dev/keys/routermanager-upload.jks`, пароль в `~/dev/keys/routermanager-upload.txt` (SHA-256 `27:8D:05:E0:…:CF:A0`). **Сделать резервную копию** вне этого Mac.
+- Ключ загрузки (SHA-256 `27:8D:05:E0:…:CF:A0`) и его пароли лежат в Infisical (`/apps/routermanager/android`); сборка получает их через `android/scripts/release.sh`. Реестр секретов и способ восстановления: `~/dev/mobile-secrets/registry.toml`.
 - Страница приложения: https://usharik.dev/apps/router-manager/ (en, ru, cs). Политика конфиденциальности: https://usharik.dev/apps/router-manager/privacy/ (en, ru, cs; uk и de — `…/privacy/uk/`, `…/privacy/de/`); приложение открывает её на языке интерфейса (строка `privacy_policy_url`). Исходники — репозиторий сайта `usharik/claudflare-domain-web`: тексты политики `site-src/app-privacy/router-manager.<язык>.html`, страница — `router-manager` в `site-src/gen_site.py` (`play=False`, пока приложение не вышло в продакшн; после выхода убрать флаг и добавить в `HOME_APPS`). Старый адрес на usharik.github.io переадресует на новый.
-- Ключ Play API: общий сервисный аккаунт `github-play@…` (`android/play-api-key.json`, копия `pc-api-key.json` из других проектов).
+- Ключ Play API: общий сервисный аккаунт `github-play@…`, лежит в Infisical (`/shared/google-play`); файл `android/play-api-key.json` больше не нужен.
 
 Осталось (только в консолях, руками):
 1. **AdMob → Privacy & messaging:** создать и опубликовать сообщение GDPR для этого приложения. Сейчас UMP отвечает «no form(s) configured for the input app ID»: в ЕЭЗ не будет формы согласия, Firebase там не включится, реклама будет только неперсонализированной.
 2. AdMob: зарегистрировать свои телефоны как тестовые устройства (Settings → Test devices).
 3. Play Console → App content: анкеты (ответы ниже, раздел Data safety и п. 8), категория «Инструменты», контакты, сайт `https://usharik.dev/apps/router-manager/`; **Privacy policy** в App content: `https://usharik.dev/apps/router-manager/privacy/`.
 4. Внутреннее тестирование: добавить тестировщиков и выпустить черновик (Release → Internal testing → Edit release → Review → Start rollout). License testing — свои аккаунты, проверить покупку и возврат.
-5. Закрытое тестирование: 12 тестировщиков на 14 дней (`fastlane promote from:internal to:alpha`), затем заявка на продакшн.
+5. Закрытое тестирование: 12 тестировщиков на 14 дней (`scripts/release.sh android promote from:internal to:alpha`), затем заявка на продакшн.
 
 ## Как выпускать версию
 
+Секреты (ключ загрузки, ключ Play API, `google-services.json`) берутся из Infisical через `android/scripts/release.sh`
+(`msec run routermanager -- bundle exec fastlane …`); правила и устранение неполадок: `AGENTS.md`.
+
 ```
 cd android
-bundle install                     # один раз (Ruby из mise.toml, гемы в vendor/bundle)
-bundle exec fastlane check_access  # ключ Play API и доступ к приложению
-bundle exec fastlane internal      # тесты, lint, подписанный AAB → внутреннее тестирование (черновик)
-bundle exec fastlane closed        # то же в закрытое тестирование (alpha)
-bundle exec fastlane promote from:internal to:production
-bundle exec fastlane metadata      # тексты и графика карточки из fastlane/metadata
+bundle install                                                 # один раз
+bundle exec fastlane android test                              # unit-тесты и lint, секреты не нужны
+scripts/release.sh android check_access                        # ключ Play API и доступ к приложению (только чтение)
+scripts/release.sh android build                               # подписанный AAB с проверкой сертификата, без загрузки
+scripts/release.sh android deploy track:internal dry_run:true  # тесты → сборка → проверка в Play, ничего не публикует
+scripts/release.sh android deploy track:internal               # тесты → сборка → внутреннее тестирование
+scripts/release.sh android deploy track:alpha                  # то же в закрытое тестирование (alpha)
+scripts/release.sh android promote from:internal to:production
+scripts/release.sh android metadata                            # тексты и графика карточки из fastlane/metadata
 ```
-Перед новой версией поднять `versionCode`/`versionName` в `android/app/build.gradle.kts`. Пока приложение не опубликовано, Play принимает только черновики (по умолчанию `RELEASE_STATUS=draft`); после публикации — `RELEASE_STATUS=completed`.
+Прежние имена `internal` и `closed` работают как `deploy track:internal` и `deploy track:alpha`.
+Перед новой версией поднять `versionCode`/`versionName` в `android/app/build.gradle.kts`. Приложение опубликовано, поэтому выпуски загружаются со статусом `completed`; черновиком: `RELEASE_STATUS=draft`.
 Графика: `swift tools/store_graphics.swift` (значок и обложка), `ANDROID_SERIAL=emulator-5600 python3 tools/store_screenshots.py` (скриншоты демо-режима без рекламы; нужна debug-сборка на эмуляторе).
 
 ## Что сделать вручную (по порядку, исходный план)
@@ -37,19 +44,12 @@ bundle exec fastlane metadata      # тексты и графика карточ
 1. **Название** выбрано: «Router Manager for Zyxel» (ru/uk «Менеджер роутера для Zyxel», cs «Správce routeru pro Zyxel», de «Router-Manager für Zyxel»). «Zyxel» стоит после «for», а в описании и в «О приложении» сказано, что приложение неофициальное, — так требуют правила Play о товарных знаках. Иконка своя, без логотипа Zyxel.
 2. **Firebase.** Создать проект (или добавить Android-приложение `com.usharik.routermanager` в существующий), скачать `google-services.json` в `android/app/`. Файл в Git не попадает. Плагины Firebase и Crashlytics включатся сами. В Firebase → Analytics (GA4) → Data settings: выключить Google signals и персонализацию рекламы, проверить срок хранения данных (14 месяцев, как в политике).
 3. **AdMob** (аккаунт `pub-6420074467468909`): добавить приложение, создать блоки «Баннер» и «Межстраничное объявление», вписать идентификаторы в `android/app/src/release/res/values/ads.xml`. Пока там тестовые ID, release не соберётся без `-PallowTestAds`. Сообщение GDPR (Privacy & messaging → European regulations) создать для этого приложения и **опубликовать**, иначе форма согласия в ЕЭЗ не появится, а Firebase там не включится; при желании — ещё сообщение для штатов США (US state regulations). **До установки release с настоящими ID** зарегистрировать свои телефоны в AdMob как тестовые устройства (Settings → Test devices), иначе свои показы и клики могут засчитать как недействительный трафик. `app-ads.txt` лежит на usharik.dev (и на usharik.github.io); в карточке Play указать сайт `https://usharik.dev/apps/router-manager/`.
-4. **Ключ загрузки:** `keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`, затем `android/keystore.properties`:
-   ```
-   storeFile=../upload.jks
-   storePassword=…
-   keyAlias=upload
-   keyPassword=…
-   ```
-   Ключ и пароли держать вне Git (уже в `.gitignore`), сделать резервную копию. Подпись приложения — Play App Signing.
+4. **Ключ загрузки** создан и хранится в Infisical (`/apps/routermanager/android`); подпись приложения — Play App Signing. Сборка для Play идёт через `android/scripts/release.sh android build` (см. «Как выпускать версию»). `android/keystore.properties` остался только запасным путём для ручной `./gradlew`-сборки и новым не создаётся.
 
-   Release-сборка теперь **падает**, если нет `android/app/google-services.json`, `android/keystore.properties` или в `ads.xml` остались тестовые ID AdMob. Для локальной проверки без настоящих ID — флаг `-PallowTestAds` (такую сборку не загружать в Play).
+   Release-сборка **падает**, если нет `android/app/google-services.json` (его записывает дорожка `build` из Infisical), нет ключа загрузки или в `ads.xml` остались тестовые ID AdMob. Для локальной проверки без настоящих ID — флаг `-PallowTestAds` (такую сборку не загружать в Play).
 5. **Политика конфиденциальности** — на usharik.dev (см. «Состояние» выше); при изменении того, какие данные приложение собирает, править `site-src/app-privacy/router-manager.*.html` в репозитории сайта на всех пяти языках.
-6. **Play Console:** создать приложение, заполнить платёжный профиль продавца (Settings → Payments profile) и налоговые сведения: без них разовый товар `remove_ads` создать нельзя. Первая загрузка AAB (`cd android && ./gradlew :app:bundleRelease`), затем разовый товар `remove_ads`: в Console или `tools/play-remove-ads-product.rb 1.99` (нужен ключ сервисного аккаунта `android/play-api-key.json`). Товар появляется только после первой загрузки AAB.
-7. **Тестирование:** внутренний трек (`cd android && bundle exec fastlane internal`). Новым личным аккаунтам разработчика нужно закрытое тестирование: 12 тестировщиков в течение 14 дней до выхода в продакшн. В Settings → License testing добавить свои аккаунты и проверить покупку `remove_ads` тестовой картой и возврат денег (Order management → Refund с отзывом покупки: реклама должна вернуться).
+6. **Play Console:** создать приложение, заполнить платёжный профиль продавца (Settings → Payments profile) и налоговые сведения: без них разовый товар `remove_ads` создать нельзя. Первая загрузка AAB (`android/scripts/release.sh android deploy track:internal`), затем разовый товар `remove_ads`: в Console или `android/scripts/release.sh android product price:1.99`. Товар появляется только после первой загрузки AAB.
+7. **Тестирование:** внутренний трек (`android/scripts/release.sh android deploy track:internal`). Новым личным аккаунтам разработчика нужно закрытое тестирование: 12 тестировщиков в течение 14 дней до выхода в продакшн. В Settings → License testing добавить свои аккаунты и проверить покупку `remove_ads` тестовой картой и возврат денег (Order management → Refund с отзывом покупки: реклама должна вернуться).
 
    Тех, кто ставил APK с Google Drive, предупредить: там другая подпись, поэтому версия из Play поверх не встанет. Перед установкой из Play старую версию нужно удалить (сохранённый пароль и история устройств при этом пропадут).
 8. Заполнить анкеты (App content): Data safety (ниже), Content rating (утилита, без пользовательского контента), Target audience (18+ или 13+, не для детей), Ads: «Да, есть реклама», Advertising ID: «Да», цели — реклама и аналитика, Financial features: нет, Government: нет, Health apps: нет, News apps: нет.
@@ -58,7 +58,7 @@ bundle exec fastlane metadata      # тексты и графика карточ
 
 ## Карточка магазина
 
-Тексты на пяти языках (en-US, ru-RU, uk, cs-CZ, de-DE) лежат в формате Fastlane: `android/fastlane/metadata/android/<язык>/{title,short_description,full_description}.txt`. Загрузить: `cd android && bundle exec fastlane supply --skip_upload_apk --skip_upload_aab --skip_upload_images --skip_upload_screenshots`.
+Тексты на пяти языках (en-US, ru-RU, uk, cs-CZ, de-DE) лежат в формате Fastlane: `android/fastlane/metadata/android/<язык>/{title,short_description,full_description}.txt`. Загрузить: `android/scripts/release.sh android metadata`.
 
 **Категория:** Инструменты. **Графика:** значок 512×512 PNG, обложка 1024×500, от 2 скриншотов телефона (лучше 4–6: Обзор, Устройства, карточка устройства, Контроль, Журнал), для каждого языка свои. Снимать на моке (`mock/mock_router.js`, в эмуляторе адрес `10.0.2.2:8443`), без реальных MAC и имён.
 

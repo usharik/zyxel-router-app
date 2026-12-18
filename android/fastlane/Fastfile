@@ -1,80 +1,135 @@
 default_platform(:android)
 
-# Запуск: cd android && bundle exec fastlane <дорожка>   (Ruby из mise.toml; первый раз: bundle install)
-# Нужно (всё вне Git): android/play-api-key.json (сервисный аккаунт Play с доступом к приложению),
-# android/keystore.properties (ключ загрузки), android/app/google-services.json.
-# Пока приложение не опубликовано, Play принимает выпуски только черновиками: RELEASE_STATUS=draft (по умолчанию).
+# Запуск (из android/): scripts/release.sh android <дорожка>. Скрипт берёт секреты из Infisical
+# (msec run routermanager -- bundle exec fastlane …): ключ загрузки, ключ сервисного аккаунта Play, google-services.json.
+# В репозитории и рядом с ним секретов нет. Без секретов работает только `bundle exec fastlane android test`.
+# Приложение опубликовано в продакшн (проверено 18.12.2026), поэтому выпуски загружаются со статусом completed.
+# Черновиком: RELEASE_STATUS=draft в окружении.
+require_relative "msec"
 
 ENV["LC_ALL"] ||= "en_US.UTF-8"
 ENV["LANG"] ||= "en_US.UTF-8"
 
 PROJECT_ROOT = File.expand_path("..", __dir__)
-AAB_PATH = File.join(PROJECT_ROOT, "app/build/outputs/bundle/release/app-release.aab")
+PACKAGE = "com.usharik.routermanager".freeze
+AAB = "app/build/outputs/bundle/release/app-release.aab".freeze   # относительно android/
+SIGNING_ENV = %w[ANDROID_UPLOAD_KEYSTORE_PATH ANDROID_UPLOAD_KEYSTORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS
+                 ANDROID_UPLOAD_KEY_PASSWORD ANDROID_UPLOAD_CERT_SHA256].freeze
 
 platform :android do
-  before_all do |lane|
-    key_path = ENV["PLAY_STORE_JSON_KEY_PATH"] || File.join(PROJECT_ROOT, "play-api-key.json")
-    UI.user_error!("Нужен ключ сервисного аккаунта Play: PLAY_STORE_JSON_KEY_PATH или android/play-api-key.json") unless File.file?(key_path)
-  end
-
-  desc "Проверить ключ Play API и доступ к приложению"
-  lane :check_access do
+  desc "Проверить ключ Play API и доступ к приложению (только чтение)"
+  lane :check_access do |options|
+    Msec.lane_options!(options)
+    Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
     validate_play_store_json_key
-    tracks = google_play_track_version_codes(track: "internal") rescue nil
-    UI.success(tracks ? "Доступ к приложению есть; internal: #{tracks.inspect}" : "Ключ рабочий, но доступа к приложению нет (Play Console → Пользователи и разрешения)")
+    # Ошибка здесь роняет дорожку: 401 — ключ не принят (аутентификация), 403 — у сервисного аккаунта нет доступа
+    # к приложению (Play Console → Пользователи и разрешения), прочее — сеть или API.
+    tracks = google_play_track_version_codes(track: "internal")
+    UI.success("Доступ к приложению есть; internal: #{tracks.inspect}")
   end
 
-  desc "Тесты и подписанный AAB (без загрузки)"
-  lane :build do
-    UI.user_error!("Нужен android/keystore.properties для подписи") unless File.file?(File.join(PROJECT_ROOT, "keystore.properties"))
+  desc "Локальные unit-тесты и lint (секреты не нужны)"
+  lane :test do |options|
+    Msec.lane_options!(options)
     gradle(project_dir: PROJECT_ROOT, task: ":app:testDebugUnitTest :app:lintDebug")
-    gradle(project_dir: PROJECT_ROOT, task: ":app:bundleRelease")   # упадёт, если release не готов (checkReleaseConfig)
   end
 
-  desc "Сборка и загрузка во внутреннее тестирование"
-  lane :internal do
-    build
-    upload_aab(track: "internal")
+  desc "Подписанный release AAB с проверкой сертификата подписи (без тестов и без загрузки в Play); " \
+       "настоящая сборка загружает mapping-файл R8 в Crashlytics, dry_run:true — нет"
+  lane :build do |options|
+    opts = Msec.lane_options!(options)
+    Msec.require_env!(SIGNING_ENV)
+    Msec.firebase!(android: "app/google-services.json")
+    # dry_run:true → -Pmsec.dryRun=true: Crashlytics не загружает mapping-файл R8 (dry run ничего не отправляет в Firebase).
+    # Упадёт, если release не готов (checkReleaseConfig).
+    gradle(project_dir: PROJECT_ROOT, task: ":app:bundleRelease", properties: { "msec.dryRun" => opts[:dry_run].to_s })
+    Msec.verify_aab!(AAB)
   end
 
-  desc "Сборка и загрузка в закрытое тестирование (alpha): нужно 12 тестировщиков на 14 дней перед продакшном"
-  lane :closed do
-    build
-    upload_aab(track: "alpha")
+  desc "Тесты, сборка и загрузка в трек: track:internal|alpha|beta|production (по умолчанию internal); " \
+       "dry_run:true только проверяет доступ и AAB, ничего не публикует"
+  lane :deploy do |options|
+    opts = Msec.lane_options!(options, :track)
+    track = (opts[:track] || "internal").to_s
+    UI.user_error!("Неизвестный трек #{track}: нужен один из #{Msec::PLAY_TRACKS.join(', ')}") unless Msec::PLAY_TRACKS.include?(track)
+    dry_run = opts[:dry_run]
+    Msec.require_env!(SIGNING_ENV, "PLAY_STORE_JSON_KEY_PATH")
+    test
+    build(dry_run: dry_run)
+    if dry_run
+      Msec.play_dry_run(self, package: PACKAGE, track: track, aab: AAB, release_status: release_status)
+    else
+      upload_aab(track: track)
+    end
   end
 
-  desc "Перенести выпуск между треками без новой сборки: from:internal to:alpha|production"
+  desc "То же, что deploy track:internal (внутреннее тестирование)"
+  lane :internal do |options|
+    deploy(track: "internal", dry_run: Msec.lane_options!(options)[:dry_run])
+  end
+
+  desc "То же, что deploy track:alpha (закрытое тестирование): нужно 12 тестировщиков на 14 дней перед продакшном"
+  lane :closed do |options|
+    deploy(track: "alpha", dry_run: Msec.lane_options!(options)[:dry_run])
+  end
+
+  desc "Перенести выпуск между треками без новой сборки: from:internal to:alpha|production " \
+       "[source_status:completed|draft — статус выпуска в исходном треке, по умолчанию completed]; " \
+       "dry_run:true только проверяет перенос в Play (validate_only), ничего не публикует"
   lane :promote do |options|
-    from = options[:from] || "internal"
-    to = options[:to] || "alpha"
-    upload_to_play_store(
-      track: from, track_promote_to: to, release_status: release_status,
+    opts = Msec.lane_options!(options, :from, :to, :source_status)
+    dry_run = opts[:dry_run]
+    Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
+    from = (opts[:from] || "internal").to_s
+    to = (opts[:to] || "alpha").to_s
+    UI.user_error!("Неизвестный трек #{from} / #{to}") unless Msec::PLAY_TRACKS.include?(from) && Msec::PLAY_TRACKS.include?(to)
+    play_change(
+      dry_run,
+      # release_status выбирает выпуск в исходном треке по его статусу (по умолчанию completed, иначе
+      # source_status:draft); track_promote_release_status задаёт статус в целевом треке (RELEASE_STATUS).
+      track: from, track_promote_to: to, release_status: (opts[:source_status] || "completed").to_s,
+      track_promote_release_status: release_status,
       skip_upload_aab: true, skip_upload_apk: true, skip_upload_metadata: true,
       skip_upload_changelogs: true, skip_upload_images: true, skip_upload_screenshots: true,
     )
   end
 
-  desc "Тексты карточки, значок, обложка и скриншоты из fastlane/metadata (без сборки)"
-  lane :metadata do
+  desc "Тексты карточки, значок, обложка и скриншоты из fastlane/metadata (без сборки); " \
+       "dry_run:true только проверяет правку в Play (validate_only), ничего не публикует"
+  lane :metadata do |options|
+    dry_run = Msec.lane_options!(options)[:dry_run]
+    Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
     # supply привязывает правку карточки к выпуску: берём последний выпуск внутреннего тестирования.
     version_code = google_play_track_version_codes(track: "internal").max
-    UI.user_error!("Сначала загрузите сборку: fastlane internal") unless version_code
-    upload_to_play_store(
+    UI.user_error!("Сначала загрузите сборку: scripts/release.sh android deploy track:internal") unless version_code
+    play_change(
+      dry_run,
       track: "internal", version_code: version_code, release_status: release_status,
       skip_upload_aab: true, skip_upload_apk: true, skip_upload_changelogs: true,
       sync_image_upload: true,   # одинаковые картинки повторно не загружаются
     )
   end
 
-  desc "Разовая покупка remove_ads (после первой загрузки AAB): fastlane product price:1.99"
+  desc "Разовая покупка remove_ads (после первой загрузки AAB): product price:1.99; " \
+       "dry_run:true только показывает товар, как он есть в Play (чтение), ничего не меняет"
   lane :product do |options|
-    sh("ruby", File.join(PROJECT_ROOT, "..", "tools", "play-remove-ads-product.rb"), (options[:price] || "1.99").to_s)
+    opts = Msec.lane_options!(options, :price)
+    dry_run = opts[:dry_run]
+    Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
+    tool = File.join(PROJECT_ROOT, "..", "tools", "play-remove-ads-product.rb")
+    if dry_run
+      sh("ruby", tool)   # без аргументов скрипт только читает товар
+      UI.success("DRY RUN: товар только прочитан, ничего не изменено.")
+    else
+      sh("ruby", tool, (opts[:price] || "1.99").to_s)
+    end
   end
 
   private_lane :upload_aab do |options|
+    opts = Msec.lane_options!(options, :track)
     upload_to_play_store(
-      track: options[:track],
-      aab: AAB_PATH,
+      track: opts[:track],
+      aab: File.join(PROJECT_ROOT, AAB),
       release_status: release_status,
       skip_upload_apk: true,
       skip_upload_metadata: true,
@@ -84,7 +139,16 @@ platform :android do
     )
   end
 
+  # Правка в Play без AAB. dry_run: то же самое в режиме validate_only (правка проверяется, но не фиксируется;
+  # фиксация дополнительно заблокирована на время вызова), иначе настоящая публикация.
+  def play_change(dry_run, **params)
+    return upload_to_play_store(**params) unless dry_run
+
+    Msec.block_play_commit { upload_to_play_store(**params, validate_only: true) }
+    UI.success("DRY RUN: Play проверил правку. Ничего не опубликовано.")
+  end
+
   def release_status
-    ENV["RELEASE_STATUS"] || "draft"
+    ENV["RELEASE_STATUS"] || "completed"
   end
 end
