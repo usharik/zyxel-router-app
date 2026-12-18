@@ -5,8 +5,9 @@
 #   tools/play-remove-ads-product.rb            # show the product as Play has it
 #   tools/play-remove-ads-product.rb 2.99       # upsert with a USD base price, converted to every region
 #
-# Uses the Play service-account key at PLAY_STORE_JSON_KEY_PATH (default: android/play-api-key.json). Fastlane does not
-# cover the monetization.onetimeproducts API, hence this script.
+# Uses the Play service-account key at PLAY_STORE_JSON_KEY_PATH, which android/scripts/release.sh takes from Infisical:
+#   android/scripts/release.sh android product price:2.99
+# Fastlane does not cover the monetization.onetimeproducts API, hence this script.
 require "googleauth"
 require "json"
 require "net/http"
@@ -25,7 +26,8 @@ LISTINGS = {
 }.freeze
 
 def token
-  key = ENV["PLAY_STORE_JSON_KEY_PATH"] || File.expand_path("../android/play-api-key.json", __dir__)
+  key = ENV["PLAY_STORE_JSON_KEY_PATH"].to_s
+  abort("PLAY_STORE_JSON_KEY_PATH is not set: run through android/scripts/release.sh android product") if key.empty?
   Google::Auth::ServiceAccountCredentials.make_creds(
     json_key_io: File.open(key), scope: "https://www.googleapis.com/auth/androidpublisher",
   ).fetch_access_token!["access_token"]
