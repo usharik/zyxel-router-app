@@ -1,0 +1,1 @@
+Оновлено бібліотеки (Google Play Billing, Google Mobile Ads, Jetpack Compose) для більшої стабільності та безпеки.

@@ -1,0 +1,1 @@
+Aktualizované knihovny (Google Play Billing, Google Mobile Ads, Jetpack Compose) pro vyšší stabilitu a bezpečnost.
