@@ -26,6 +26,9 @@ App slug: `routermanager` · Android package: `com.usharik.routermanager` · iOS
   toplevel when you work in a git worktree). Do not remove them from `.gitignore`.
 - **Always run `dry_run:true` first. Do a real upload only when the owner explicitly asks for it** in the current task.
   A dry run publishes nothing: it does not commit a Play edit and does not upload to App Store Connect.
+  The option is strict: only `dry_run:true` (or `1`/`yes`) is a dry run and only an absent option or
+  `dry_run:false` (`0`/`no`) is a real run. Any other value (a typo such as `dry_run:treu`) stops the lane with
+  `Invalid dry_run value` before anything is uploaded. Lanes must read it through `Msec.dry_run?(options)`.
 - Deploy only through the fastlane lanes below. No manual uploads, no ad-hoc `curl`/API calls to Play or App Store Connect.
 - `fastlane/msec.rb` is an identical copy of `~/dev/mobile-secrets/templates/fastlane/msec.rb`. Do not edit it here.
 
@@ -105,6 +108,10 @@ Adding or rotating secrets is the owner's job: propose the change, do not do it 
 | Infisical asks to log in / returns 401 / no secrets injected | The session expired. Ask the owner to run `infisical login`; do not look for tokens yourself. |
 | `msec` not found | `git clone` the owner's `mobile-secrets` repository into `~/dev/mobile-secrets` (the script falls back to `~/dev/mobile-secrets/bin/msec`), or set `MSEC=/path/to/msec`. |
 | `… is not git-ignored (or is already tracked)` | Add the Firebase config path to `.gitignore` and `git rm --cached` it. Never commit the file to make the error go away. |
+| `Invalid dry_run value …` | The `dry_run:` option is misspelled. Nothing was uploaded; rerun with `dry_run:true` (or without the option only if the owner asked for a real upload). |
+| `… is a symlink; refusing to write a Firebase config through a link` | The Firebase config path (or a directory above it) is a symlink. Remove the link; the lane writes a regular file there. Do not point the path elsewhere. |
+| `… is not fully signed` / `failed signature verification` / `different signers` | **Stop and report to the owner.** The AAB has entries without a valid signature, was changed after signing, or has more than one signer. Rebuild with `scripts/release.sh android build`; never upload such a bundle or bypass `Msec.verify_aab!`. |
+| `Cannot verify the AAB signature: … JDK 11+ is required` | `Msec.verify_aab!` runs a small Java verifier with `java` (`$JAVA_HOME/bin/java` if set). Use the JDK the Android build uses. |
 | `… is signed with the wrong key` (fingerprint mismatch) | **Stop and report to the owner.** The AAB was not signed with the upload keystore from Infisical (wrong keystore, debug key or the legacy fallback). Do not "fix" it by changing `ANDROID_UPLOAD_CERT_SHA256`, by editing or skipping `Msec.verify_aab!`, or by re-signing by hand. |
 | `google-services.json is for X, not for com.usharik.routermanager` | The Firebase secret in Infisical belongs to another app. Stop and report it. |
 | Dry run says the validation upload was skipped | The versionCode is not above the published one. That is expected for an unchanged version; bump the version if you need Play to validate the bundle. |

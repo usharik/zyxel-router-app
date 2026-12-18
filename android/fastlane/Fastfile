@@ -43,10 +43,11 @@ platform :android do
   lane :deploy do |options|
     track = (options[:track] || "internal").to_s
     UI.user_error!("Неизвестный трек #{track}: нужен один из #{Msec::PLAY_TRACKS.join(', ')}") unless Msec::PLAY_TRACKS.include?(track)
+    dry_run = Msec.dry_run?(options)   # до сборки: опечатка в dry_run останавливает дорожку сразу
     Msec.require_env!(SIGNING_ENV, "PLAY_STORE_JSON_KEY_PATH")
     test
     build
-    if Msec.dry_run?(options)
+    if dry_run
       Msec.play_dry_run(self, package: PACKAGE, track: track, aab: AAB, release_status: release_status)
     else
       upload_aab(track: track)

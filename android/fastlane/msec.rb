@@ -15,6 +15,8 @@ require "base64"
 require "fileutils"
 require "json"
 require "open3"
+require "securerandom"
+require "tmpdir"
 
 module Msec
   UI = FastlaneCore::UI
@@ -33,14 +35,35 @@ module Msec
   end
 
   # dry_run:true on the command line arrives as true or as a string, depending on how the lane was called.
+  # FAILS CLOSED: only true / "true" / "1" / "yes" mean a dry run and only an absent option, nil, false / "false" /
+  # "0" / "no" mean a real run. Anything else (a typo such as dry_run:treu, "on", an empty value, a symbol and a
+  # string key that disagree) stops the lane instead of silently selecting the real upload.
   def dry_run?(options)
-    %w[true 1 yes].include?((options || {})[:dry_run].to_s.strip.downcase)
+    options = {} if options.nil?
+    UI.user_error!("dry_run: lane options must be a Hash, got #{options.class}") unless options.respond_to?(:key?)
+    values = [:dry_run, "dry_run"].select { |key| options.key?(key) }.map { |key| dry_run_value(options[key]) }
+    UI.user_error!("dry_run is given twice (symbol and string key) with different values; nothing was uploaded") if values.uniq.size > 1
+    values.first || false
+  end
+
+  def dry_run_value(value)
+    return false if value.nil?
+
+    case value.to_s.strip.downcase
+    when "true", "1", "yes" then true
+    when "false", "0", "no" then false
+    else
+      UI.user_error!("Invalid dry_run value #{value.to_s[0, 20].inspect}: use dry_run:true or dry_run:false. " \
+                     "Nothing was uploaded.")
+    end
   end
 
   # Puts the Firebase configs in place. Paths are relative to the fastlane project root (as are AAB paths below).
   # Infisical wins: GOOGLE_SERVICES_JSON_B64 / GOOGLE_SERVICE_INFO_PLIST_B64 overwrite a local file.
   # Without the variable an existing local file is used (with a warning); neither of them is an error.
-  # The target must be git-ignored (checked BEFORE writing), so a real config can never be committed.
+  # The target must be git-ignored (checked BEFORE writing), so a real config can never be committed. It must lie
+  # inside the project root and neither it nor a directory on the way may be a symlink; the file is replaced
+  # atomically (new 0600 temp file in the same directory + rename), never written through an existing link.
   def firebase!(android: nil, ios: nil)
     firebase_file(android, "GOOGLE_SERVICES_JSON_B64") { |data| check_google_services!(data) } if android
     firebase_file(ios, "GOOGLE_SERVICE_INFO_PLIST_B64") { |data| check_plist!(data) } if ios
@@ -50,21 +73,38 @@ module Msec
   # has to equal ANDROID_UPLOAD_CERT_SHA256 (Infisical, /apps/<slug>/android). A mismatch means the build was
   # signed with a wrong keystore (debug key, legacy fallback): Play would reject it, so stop here.
   # Never "fix" a mismatch by changing the expected fingerprint.
+  #
+  # What is checked (AAB_VERIFIER below, java.util.jar.JarFile with verification on): every entry is read to the
+  # end, so its digest is compared with the signed manifest; every entry except the signature files in META-INF/
+  # must be signed, by exactly one signer; all entries must have the same signer; the SHA-256 of that signer's
+  # LEAF certificate (not of other certificates in its chain) must be the expected one.
+  # `jarsigner -verify -strict` cannot be used: it rejects every bundletool-built AAB ("signed in JarFile but is not
+  # signed in JarInputStream", the manifest is not the first zip entry) and self-signed upload certificates.
   def verify_aab!(aab_path)
     require_env!("ANDROID_UPLOAD_CERT_SHA256")
+    expected = normalize_fingerprint(ENV["ANDROID_UPLOAD_CERT_SHA256"])
+    UI.user_error!("ANDROID_UPLOAD_CERT_SHA256 is not a SHA-256 fingerprint (64 hex digits expected)") unless expected.size == 64
     aab_path = existing_aab!(aab_path)
 
-    out, status = Open3.capture2e("keytool", "-J-Duser.language=en", "-printcert", "-jarfile", aab_path)
-    found = out.scan(/SHA-?256:\s*((?:\h{2}:){31}\h{2})/i).flatten.map { |fp| normalize_fingerprint(fp) }.uniq
-    UI.user_error!("#{aab_path} is not signed (keytool found no signing certificate)") if !status.success? || found.empty?
-    UI.user_error!("#{aab_path} has #{found.size} different signers, expected exactly one") if found.size > 1
+    report = aab_signature_report(aab_path)
+    payload, unsigned, several = %w[payload unsigned multi].map { |key| report[key].first.to_i }
+    leaves = report["leaf"].map { |fp| normalize_fingerprint(fp) }.uniq
+    UI.user_error!("#{aab_path} is not signed (no signed entry found)") if payload.zero? || leaves.empty?
+    if unsigned.positive?
+      UI.user_error!("#{aab_path} is not fully signed: #{unsigned} of #{payload} entries have no valid signature " \
+                     "(first: #{report['first_unsigned'].first}). Stop: the bundle was changed after signing.")
+    end
+    if several.positive? || leaves.size > 1
+      UI.user_error!("#{aab_path} has #{[leaves.size, 2].max} different signers, expected exactly one")
+    end
 
-    actual = found.first
-    unless actual == normalize_fingerprint(ENV["ANDROID_UPLOAD_CERT_SHA256"])
+    actual = leaves.first
+    unless actual == expected
       UI.user_error!("#{aab_path} is signed with the wrong key: certificate SHA-256 #{pretty_fingerprint(actual)[0, 23]}… " \
                      "is not ANDROID_UPLOAD_CERT_SHA256. Stop: the build did not use the upload keystore from Infisical.")
     end
-    UI.success("AAB signature matches the upload certificate: #{pretty_fingerprint(actual)[0, 23]}…")
+    UI.success("AAB signature verified (#{payload} entries, one signer) and matches the upload certificate: " \
+               "#{pretty_fingerprint(actual)[0, 23]}…")
     actual
   end
 
@@ -140,27 +180,164 @@ module Msec
   end
 
   def firebase_file(relative, env_name)
-    path = File.expand_path(relative, ROOT)
-    _, status = Open3.capture2e("git", "-C", ROOT, "check-ignore", "-q", path)
-    unless status.success? # also true for a tracked file: git does not report tracked files as ignored
-      UI.user_error!("#{relative} is not git-ignored (or is already tracked). Add it to .gitignore and untrack it: " \
-                     "Firebase configs come from Infisical and must never be committed.")
+    path = File.expand_path(relative.to_s, ROOT)
+    UI.user_error!("#{relative} is outside the project root #{ROOT}") unless path.start_with?(ROOT + File::SEPARATOR)
+    encoded = ENV[env_name].to_s
+    refuse_links!(path, relative) unless encoded.empty? # the file is going to be written
+    _, status = Open3.capture2e("git", "-C", ROOT, "check-ignore", "-q", "--", path)
+    unless status.success? # 1 = not ignored (git also answers that for a tracked file), 128 = git error
+      UI.user_error!("#{relative} is not git-ignored (or is already tracked, or git failed with status #{status.exitstatus}). " \
+                     "Add it to .gitignore and untrack it: Firebase configs come from Infisical and must never be committed.")
     end
 
-    encoded = ENV[env_name].to_s
     if encoded.empty?
       UI.user_error!("#{relative} is missing and #{env_name} is not set: run the lane through scripts/release.sh") unless File.file?(path)
       UI.important("#{env_name} is not set: using the local file #{relative}")
       yield File.binread(path)
     else
-      data = Base64.decode64(encoded)
+      data = begin
+        Base64.strict_decode64(encoded.gsub(/\s+/, ""))
+      rescue ArgumentError
+        UI.user_error!("#{env_name} is not valid base64 (check the value in Infisical)")
+      end
       yield data # validate before the existing file is replaced
-      FileUtils.mkdir_p(File.dirname(path))
-      File.binwrite(path, data, perm: 0o600)
-      File.chmod(0o600, path)
+      replace_file!(path, relative, data)
       UI.message("#{relative} written from #{env_name}")
     end
   end
+
+  # A file inside ROOT is never written through a link: no directory between ROOT and the file may be a symlink,
+  # and the destination may only be absent or a regular file.
+  def refuse_links!(path, relative)
+    walked = ROOT
+    File.dirname(path).delete_prefix(ROOT).split(File::SEPARATOR).reject(&:empty?).each do |part|
+      walked = File.join(walked, part)
+      UI.user_error!("#{relative}: #{walked} is a symlink; refusing to write a Firebase config through a link") if File.symlink?(walked)
+      UI.user_error!("#{relative}: #{walked} is not a directory") if File.exist?(walked) && !File.directory?(walked)
+    end
+    UI.user_error!("#{relative} is a symlink; refusing to write a Firebase config through a link. Remove the link.") if File.symlink?(path)
+    UI.user_error!("#{relative} exists and is not a regular file") if File.exist?(path) && !File.file?(path)
+  end
+
+  # Replaces `path` with `data`: the content goes into a newly created 0600 file in the same directory, which is
+  # then renamed over the destination (atomic; an existing hard link or symlink is replaced, not written through).
+  def replace_file!(path, relative, data)
+    refuse_links!(path, relative)
+    directory = File.dirname(path)
+    FileUtils.mkdir_p(directory)
+    temp = File.join(directory, ".#{File.basename(path)}.msec-#{SecureRandom.hex(8)}.tmp")
+    begin
+      File.open(temp, File::WRONLY | File::CREAT | File::EXCL | File::NOFOLLOW, 0o600) do |file|
+        file.binmode
+        file.write(data)
+        file.fsync
+      end
+      File.chmod(0o600, temp)
+      File.rename(temp, path)
+    ensure
+      FileUtils.rm_f(temp)
+    end
+  end
+
+  # Runs AAB_VERIFIER with the JDK's single-file source launcher (JDK 11+; the Android build needs a JDK anyway).
+  # Returns { "payload" => ["123"], "unsigned" => ["0"], "multi" => ["0"], "leaf" => ["<hex>", …], … }.
+  def aab_signature_report(aab_path)
+    java = ENV["JAVA_HOME"].to_s.empty? ? "java" : File.join(ENV["JAVA_HOME"], "bin", "java")
+    out, status = Dir.mktmpdir("msec-aab") do |dir|
+      source = File.join(dir, "MsecAabVerify.java")
+      File.write(source, AAB_VERIFIER)
+      begin
+        Open3.capture2e(java, source, aab_path)
+      rescue SystemCallError => e
+        UI.user_error!("Cannot verify the AAB signature: #{java} did not start (#{e.class}). A JDK 11+ is required.")
+      end
+    end
+    report = Hash.new { |hash, key| hash[key] = [] }
+    out.each_line { |line| (match = line.match(/\A([a-z_]+)=(.*)$/)) && report[match[1]] << match[2].strip }
+    if report.key?("error")
+      UI.user_error!("#{aab_path} failed signature verification: #{report['error'].first}. Stop: the bundle is not intact.")
+    end
+    unless status.success? && report["done"] == ["1"]
+      UI.user_error!("Cannot verify the AAB signature: `#{java} MsecAabVerify.java` failed with status #{status.exitstatus} " \
+                     "(a JDK 11+ is required): #{out.lines.first.to_s.strip[0, 200]}")
+    end
+    report
+  end
+
+  AAB_VERIFIER = <<~'JAVA'
+    import java.io.File;
+    import java.io.InputStream;
+    import java.security.CodeSigner;
+    import java.security.MessageDigest;
+    import java.util.Enumeration;
+    import java.util.Locale;
+    import java.util.Set;
+    import java.util.TreeSet;
+    import java.util.jar.JarEntry;
+    import java.util.jar.JarFile;
+
+    public class MsecAabVerify {
+      static boolean signatureFile(String name) {
+        String upper = name.toUpperCase(Locale.ROOT);
+        if (!upper.startsWith("META-INF/") || upper.indexOf('/', 9) >= 0) return false;
+        return upper.equals("META-INF/MANIFEST.MF") || upper.startsWith("META-INF/SIG-") || upper.endsWith(".SF")
+            || upper.endsWith(".RSA") || upper.endsWith(".DSA") || upper.endsWith(".EC");
+      }
+
+      static String printable(String name) {
+        String clean = name.replaceAll("[^ -~]", "?");
+        return clean.length() > 120 ? clean.substring(0, 120) : clean;
+      }
+
+      public static void main(String[] args) throws Exception {
+        Set<String> leaves = new TreeSet<>();
+        int payload = 0, unsigned = 0, multi = 0;
+        String firstUnsigned = null;
+        byte[] buffer = new byte[1 << 16];
+        try (JarFile jar = new JarFile(new File(args[0]), true)) {
+          if (jar.getManifest() == null) {
+            System.out.println("payload=0");
+            System.out.println("done=1");
+            return;
+          }
+          for (Enumeration<JarEntry> entries = jar.entries(); entries.hasMoreElements();) {
+            JarEntry entry = entries.nextElement();
+            if (entry.isDirectory()) continue;
+            try (InputStream in = jar.getInputStream(entry)) {
+              while (in.read(buffer) != -1) { } // signers are known only after the entry was read to the end
+            } catch (SecurityException e) {
+              System.out.println("error=entry " + printable(entry.getName()) + " does not match its signed digest");
+              System.exit(2);
+            }
+            if (signatureFile(entry.getName())) continue;
+            payload++;
+            CodeSigner[] signers = entry.getCodeSigners();
+            if (signers == null || signers.length == 0) {
+              unsigned++;
+              if (firstUnsigned == null) firstUnsigned = printable(entry.getName());
+              continue;
+            }
+            if (signers.length > 1) multi++;
+            for (CodeSigner signer : signers) {
+              byte[] leaf = signer.getSignerCertPath().getCertificates().get(0).getEncoded();
+              StringBuilder hex = new StringBuilder();
+              for (byte b : MessageDigest.getInstance("SHA-256").digest(leaf)) hex.append(String.format("%02X", b));
+              leaves.add(hex.toString());
+            }
+          }
+        } catch (java.io.IOException e) {
+          System.out.println("error=not a readable zip/AAB (" + e.getClass().getSimpleName() + ")");
+          System.exit(2);
+        }
+        System.out.println("payload=" + payload);
+        System.out.println("unsigned=" + unsigned);
+        System.out.println("multi=" + multi);
+        if (firstUnsigned != null) System.out.println("first_unsigned=" + firstUnsigned);
+        for (String leaf : leaves) System.out.println("leaf=" + leaf);
+        System.out.println("done=1");
+      }
+    }
+  JAVA
 
   def check_google_services!(data)
     json = begin
