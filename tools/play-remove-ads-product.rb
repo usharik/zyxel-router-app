@@ -8,6 +8,11 @@
 # Uses the Play service-account key at PLAY_STORE_JSON_KEY_PATH, which android/scripts/release.sh takes from Infisical:
 #   android/scripts/release.sh android product price:2.99
 # Fastlane does not cover the monetization.onetimeproducts API, hence this script.
+if ARGV.size > 1 || (ARGV.size == 1 && ARGV[0] !~ /\A\d+(\.\d{1,2})?\z/)
+  warn "usage: #{File.basename($0)} [<usd price, e.g. 2.99>]  (no other arguments; no dry-run mode: use the product lane)"
+  exit 2
+end
+
 require "googleauth"
 require "json"
 require "net/http"
