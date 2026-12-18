@@ -127,7 +127,7 @@ dependencies {
     // QR-код сети Wi-Fi: только кодировщик, без камеры и сканера.
     implementation("com.google.zxing:core:3.5.4")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20260814")   // настоящий JSON для JVM-тестов разбора
+    testImplementation("org.json:json:20261213")   // настоящий JSON для JVM-тестов разбора
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.11.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
