@@ -7,10 +7,14 @@ plugins {
 }
 
 // google-services.json в репозиторий не кладётся. Без него приложение собирается и работает, просто без Firebase.
-if (file("google-services.json").exists()) {
+val hasFirebase = file("google-services.json").exists()
+if (hasFirebase) {
     apply(plugin = "com.google.gms.google-services")
     apply(plugin = "com.google.firebase.crashlytics")
 }
+// Dry run (scripts/release.sh … dry_run:true → -Pmsec.dryRun=true) ничего не отправляет в Firebase:
+// mapping-файл R8 в Crashlytics загружает только настоящая release-сборка.
+val msecDryRun = providers.gradleProperty("msec.dryRun").map { it == "true" }.getOrElse(false)
 
 // Ключ загрузки для Google Play: 1) Infisical через scripts/release.sh (msec кладёт ANDROID_UPLOAD_* в окружение);
 // 2) запасной путь только для ручной ./gradlew-сборки: android/keystore.properties (storeFile, storePassword, keyAlias,
@@ -59,6 +63,9 @@ android {
             // такую сборку можно поставить на эмулятор, а checkReleaseConfig не даст выпустить её без флага.
             (signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug").takeIf { providers.gradleProperty("allowTestAds").isPresent })
                 ?.let { signingConfig = it }
+            if (hasFirebase) configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = !msecDryRun
+            }
         }
     }
     compileOptions {

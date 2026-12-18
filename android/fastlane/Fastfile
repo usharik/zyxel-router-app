@@ -34,12 +34,15 @@ platform :android do
     gradle(project_dir: PROJECT_ROOT, task: ":app:testDebugUnitTest :app:lintDebug")
   end
 
-  desc "Подписанный release AAB с проверкой сертификата подписи (без тестов и без загрузки)"
+  desc "Подписанный release AAB с проверкой сертификата подписи (без тестов и без загрузки в Play); " \
+       "настоящая сборка загружает mapping-файл R8 в Crashlytics, dry_run:true — нет"
   lane :build do |options|
-    Msec.lane_options!(options)
+    opts = Msec.lane_options!(options)
     Msec.require_env!(SIGNING_ENV)
     Msec.firebase!(android: "app/google-services.json")
-    gradle(project_dir: PROJECT_ROOT, task: ":app:bundleRelease")   # упадёт, если release не готов (checkReleaseConfig)
+    # dry_run:true → -Pmsec.dryRun=true: Crashlytics не загружает mapping-файл R8 (dry run ничего не отправляет в Firebase).
+    # Упадёт, если release не готов (checkReleaseConfig).
+    gradle(project_dir: PROJECT_ROOT, task: ":app:bundleRelease", properties: { "msec.dryRun" => opts[:dry_run].to_s })
     Msec.verify_aab!(AAB)
   end
 
@@ -52,7 +55,7 @@ platform :android do
     dry_run = opts[:dry_run]
     Msec.require_env!(SIGNING_ENV, "PLAY_STORE_JSON_KEY_PATH")
     test
-    build
+    build(dry_run: dry_run)
     if dry_run
       Msec.play_dry_run(self, package: PACKAGE, track: track, aab: AAB, release_status: release_status)
     else

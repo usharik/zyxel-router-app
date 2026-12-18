@@ -28,7 +28,8 @@ App slug: `routermanager` · Android package: `com.usharik.routermanager` · iOS
   A dry run publishes nothing: it does not commit a Play edit and does not upload to App Store Connect.
   The option is strict: only `dry_run:true` (or `1`/`yes`) is a dry run and only an absent option or
   `dry_run:false` (`0`/`no`) is a real run. Any other value (a typo such as `dry_run:treu`) stops the lane with
-  `Invalid dry_run value` before anything is uploaded.
+  `Invalid dry_run value` before anything is uploaded. The value is trimmed and compared without regard to case, so
+  `dry_run:FALSE` is a real run and `dry_run:TRUE` is a dry run.
 - **Options are a whitelist, in the script and in the lanes.** `scripts/release.sh` accepts only
   `[platform] lane key:value …` (lower-case names, each key once). It rejects every argument that starts with `-`
   (fastlane options such as `--env`, `--verbose`, `--troubleshoot` cannot be passed through it), bare words after the
@@ -40,6 +41,9 @@ App slug: `routermanager` · Android package: `com.usharik.routermanager` · iOS
   An option the lane does not list, or a misspelled `dry_run` key, stops the lane before anything is uploaded. This is
   mandatory for lanes that change anything in Play / App Store Connect and expected for the others. When you add an
   option to a lane, add it to that list; when a lane calls another lane, pass only the keys that lane supports.
+- **A dry run sends nothing to Firebase either.** In a dry run the Android build lane passes the Gradle property
+  `msec.dryRun=true`, and the release build type sets Crashlytics `mappingFileUploadEnabled = !msecDryRun`, so the R8
+  mapping file is uploaded only by a real release. Keep it.
 - Deploy only through the fastlane lanes below. No manual uploads, no ad-hoc `curl`/API calls to Play or App Store Connect.
 - `fastlane/msec.rb` is an identical copy of `~/dev/mobile-secrets/templates/fastlane/msec.rb`. Do not edit it here.
 
@@ -58,7 +62,7 @@ has no GitHub Actions workflows, so nothing else checks a change.
 | Command | What it does |
 |---|---|
 | `bundle exec fastlane android test` | Local unit tests and lint. No secrets. |
-| `scripts/release.sh android build` | Checks the environment, writes the Firebase config, builds the signed release AAB, verifies its signing certificate against `ANDROID_UPLOAD_CERT_SHA256`. Uploads nothing. |
+| `scripts/release.sh android build` | Checks the environment, writes the Firebase config, builds the signed release AAB, verifies its signing certificate against `ANDROID_UPLOAD_CERT_SHA256`. Uploads nothing to Play; without `dry_run:true` the build uploads the R8 mapping file to Crashlytics. |
 | `scripts/release.sh android deploy track:internal dry_run:true` | test → build → read-only Play access check → Play validation of the AAB (`validate_only`, only if the versionCode is new). Publishes nothing. |
 | `scripts/release.sh android deploy track:internal` | test → build → **real upload** to the track. Only on the owner's explicit request. |
 
