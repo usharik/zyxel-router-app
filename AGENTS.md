@@ -31,7 +31,7 @@ Do this first, at the start of **every** task in this repository, before your ow
      report it and continue with the task.
 3. Never merge with failing or skipped checks, never use `--admin`, never push to a Dependabot branch.
 4. After merging, start your own work from the updated `origin/main` (`git fetch origin` and branch or rebase from it).
-Here: commands run from `android/`; the repository has no `.github/dependabot.yml` and no CI, so normally there is nothing to merge (and a PR would have no checks: then local verification is the only gate).
+Here: commands run from `android/`; the repository has no CI, so a Dependabot PR has no checks: local verification is the only gate (`.github/dependabot.yml`: Gradle and bundler in `android/`, Swift in `macos/`; for `macos/` updates build the macOS app with `swift build` in `macos/`).
 
 ## Release, signing & secrets
 
