@@ -120,7 +120,7 @@ dependencies {
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-crashlytics")
     // Реклама, согласие GDPR, покупка «без рекламы», оценка в Google Play.
-    implementation("com.google.android.gms:play-services-ads:25.5.0")
+    implementation("com.google.android.gms:play-services-ads:25.6.0")
     implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     implementation("com.android.billingclient:billing-ktx:9.2.1")
     implementation("com.google.android.play:review-ktx:2.0.2")
