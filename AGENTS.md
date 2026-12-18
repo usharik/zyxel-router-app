@@ -44,6 +44,15 @@ App slug: `routermanager` · Android package: `com.usharik.routermanager` · iOS
 - **A dry run sends nothing to Firebase either.** In a dry run the Android build lane passes the Gradle property
   `msec.dryRun=true`, and the release build type sets Crashlytics `mappingFileUploadEnabled = !msecDryRun`, so the R8
   mapping file is uploaded only by a real release. Keep it.
+- **Store-admin scripts outside fastlane** (listing, screenshots, in-app products and prices, App Store Connect setup)
+  change the live store and have no dry-run guarantee. Run them only on the owner's explicit request, through
+  `msec run routermanager -- …`; read-only subcommands (status, show) are fine. Builds are never published by such scripts.
+  In this repository:
+  - `tools/play-remove-ads-product.rb <price>` **changes the store** (creates or updates the one-time product
+    `remove_ads`) and has no dry-run mode of its own. Without an argument it only reads and prints the product. Use
+    the lane instead: `scripts/release.sh android product price:<P> dry_run:true` (read-only), then without `dry_run`.
+  - `tools/publish_apk.sh` only copies a debug APK into a local or Google Drive folder; it does not touch Play.
+  - No standalone script uploads a build or commits a Play edit; builds reach Play only through `scripts/release.sh`.
 - Deploy only through the fastlane lanes below. No manual uploads, no ad-hoc `curl`/API calls to Play or App Store Connect.
 - `fastlane/msec.rb` is an identical copy of `~/dev/mobile-secrets/templates/fastlane/msec.rb`. Do not edit it here.
 
