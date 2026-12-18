@@ -3,7 +3,7 @@
 Приложения для macOS и Android для роутера Zyxel VMG8623-T50B (прошивка V5.50(ABPM.7.3)V1): состояние интернета, устройства в сети, сети Wi-Fi, перезагрузка.
 
 - `macos/`: SwiftUI, сборка и установка: `macos/build_install.sh` (нужны только Command Line Tools).
-- `android/`: Kotlin и Compose, сборка: `cd android && ./gradlew :app:assembleDebug`, публикация: `tools/publish_apk.sh`.
+- `android/`: Kotlin и Compose, сборка: `cd android && ./gradlew :app:assembleDebug`; `tools/publish_apk.sh` копирует debug-APK в локальную папку `dist/` или на Google Drive. Публикация в Google Play: только `android/scripts/release.sh` (см. `AGENTS.md`).
 - `mock/mock_router.js`: тестовый двойник роутера (логин admin / testpass).
 
 ## API роутера

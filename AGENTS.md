@@ -47,10 +47,13 @@ App slug: `routermanager` · Android package: `com.usharik.routermanager` · iOS
 - **Store-admin scripts outside fastlane** (listing, screenshots, in-app products and prices, App Store Connect setup)
   change the live store and have no dry-run guarantee. Run them only on the owner's explicit request, through
   `msec run routermanager -- …`; read-only subcommands (status, show) are fine. Builds are never published by such scripts.
-  In this repository:
+  They reject unknown, extra or abbreviated arguments with exit 2 before any API call; keep it that way.
+  In this repository (the `tools/` paths are relative to the repository root, not to `android/`):
   - `tools/play-remove-ads-product.rb <price>` **changes the store** (creates or updates the one-time product
-    `remove_ads`) and has no dry-run mode of its own. Without an argument it only reads and prints the product. Use
-    the lane instead: `scripts/release.sh android product price:<P> dry_run:true` (read-only), then without `dry_run`.
+    `remove_ads`) and has no dry-run mode of its own. Without an argument it only reads and prints the product. It
+    takes at most one argument, a USD price such as `2.99`; anything else (a second argument, `dry_run:true`,
+    `--dry-run`) exits 2 before any API call. Use the lane instead:
+    `scripts/release.sh android product price:<P> dry_run:true` (read-only), then without `dry_run`.
   - `tools/publish_apk.sh` only copies a debug APK into a local or Google Drive folder; it does not touch Play.
   - No standalone script uploads a build or commits a Play edit; builds reach Play only through `scripts/release.sh`.
 - Deploy only through the fastlane lanes below. No manual uploads, no ad-hoc `curl`/API calls to Play or App Store Connect.
@@ -86,7 +89,7 @@ Project-specific lanes (all through `scripts/release.sh android …`):
 | `internal` / `closed` | Aliases of `deploy track:internal` / `deploy track:alpha`; both accept `dry_run:true`. |
 | `promote from:internal to:alpha\|production [source_status:draft] [dry_run:true]` | Moves a release between tracks without a rebuild. The source release is the `completed` one on `from` (`source_status:` picks another status); its status on `to` is `RELEASE_STATUS` (default `completed`). `dry_run:true` only validates the move in Play (`validate_only`). **Publishes** otherwise. |
 | `metadata [dry_run:true]` | Uploads the store listing texts and graphics from `fastlane/metadata`. `dry_run:true` only validates the change in Play (`validate_only`). **Publishes** otherwise. |
-| `product price:1.99 [dry_run:true]` | Creates or updates the one-time product `remove_ads` (`tools/play-remove-ads-product.rb`). `dry_run:true` only reads and prints the product. **Publishes** otherwise. |
+| `product price:1.99 [dry_run:true]` | Creates or updates the one-time product `remove_ads` (`tools/play-remove-ads-product.rb`). `dry_run:true` only reads and prints the product. **Publishes** otherwise, also without `price:` (the price is then `1.99`). |
 
 Release status: the app is live in production (checked 2026-12-18), so uploads use `release_status: completed`. Set
 `RELEASE_STATUS=draft` in the environment to upload a draft instead. Before a release raise `versionCode` /
@@ -112,8 +115,10 @@ public, so ids, key paths and fingerprints are not written here):
 |---|---|
 | `/shared/google-play` | Play service account (one for all apps) |
 | `/apps/routermanager/android` | package name, upload keystore, its passwords and alias, upload certificate SHA-256 |
-| `/apps/routermanager/firebase` | `google-services.json` / `GoogleService-Info.plist` (base64) |
-| `/apps/routermanager/config` | other app keys (ads etc.) |
+| `/apps/routermanager/firebase` | `google-services.json` (base64) |
+
+There is no `/apps/routermanager/config` folder: the AdMob ids are not secrets and are committed in
+`android/app/src/release/res/values/ads.xml`.
 
 The registry of every secret (Infisical path, origin, expiry, how to recover it) is `~/dev/mobile-secrets/registry.toml`;
 the standard is `~/dev/mobile-secrets/docs/standard.md`. A new secret goes into the registry first, then into Infisical.

@@ -2,6 +2,9 @@
 
 ## Состояние на 22.11.2026
 
+Раздел оставлен как история первой публикации. С тех пор приложение вышло в продакшн (см. `AGENTS.md`), поэтому пункты
+«Осталось» про внутреннее и закрытое тестирование уже выполнены; новые версии выпускаются по разделу «Как выпускать версию».
+
 Сделано:
 - Приложение создано в Play Console; сборка 1.4.0 (versionCode 7) загружена во **внутреннее тестирование черновиком**.
 - Карточка загружена через Fastlane на 5 языках: тексты, значок 512×512, обложка 1024×500, по 5 скриншотов.
@@ -42,7 +45,7 @@ scripts/release.sh android metadata                            # тексты и
 ## Что сделать вручную (по порядку, исходный план)
 
 1. **Название** выбрано: «Router Manager for Zyxel» (ru/uk «Менеджер роутера для Zyxel», cs «Správce routeru pro Zyxel», de «Router-Manager für Zyxel»). «Zyxel» стоит после «for», а в описании и в «О приложении» сказано, что приложение неофициальное, — так требуют правила Play о товарных знаках. Иконка своя, без логотипа Zyxel.
-2. **Firebase.** Создать проект (или добавить Android-приложение `com.usharik.routermanager` в существующий), скачать `google-services.json` в `android/app/`. Файл в Git не попадает. Плагины Firebase и Crashlytics включатся сами. В Firebase → Analytics (GA4) → Data settings: выключить Google signals и персонализацию рекламы, проверить срок хранения данных (14 месяцев, как в политике).
+2. **Firebase.** Создать проект (или добавить Android-приложение `com.usharik.routermanager` в существующий), скачать `google-services.json` в `android/app/`. Файл в Git не попадает. (Сделано: теперь файл лежит в Infisical, `/apps/routermanager/firebase`, и его записывает дорожка `build`; вручную его не скачивают.) Плагины Firebase и Crashlytics включатся сами. В Firebase → Analytics (GA4) → Data settings: выключить Google signals и персонализацию рекламы, проверить срок хранения данных (14 месяцев, как в политике).
 3. **AdMob** (аккаунт `pub-6420074467468909`): добавить приложение, создать блоки «Баннер» и «Межстраничное объявление», вписать идентификаторы в `android/app/src/release/res/values/ads.xml`. Пока там тестовые ID, release не соберётся без `-PallowTestAds`. Сообщение GDPR (Privacy & messaging → European regulations) создать для этого приложения и **опубликовать**, иначе форма согласия в ЕЭЗ не появится, а Firebase там не включится; при желании — ещё сообщение для штатов США (US state regulations). **До установки release с настоящими ID** зарегистрировать свои телефоны в AdMob как тестовые устройства (Settings → Test devices), иначе свои показы и клики могут засчитать как недействительный трафик. `app-ads.txt` лежит на usharik.dev (и на usharik.github.io); в карточке Play указать сайт `https://usharik.dev/apps/router-manager/`.
 4. **Ключ загрузки** создан и хранится в Infisical (`/apps/routermanager/android`); подпись приложения — Play App Signing. Сборка для Play идёт через `android/scripts/release.sh android build` (см. «Как выпускать версию»). `android/keystore.properties` остался только запасным путём для ручной `./gradlew`-сборки и новым не создаётся.
 
@@ -117,7 +120,7 @@ scripts/release.sh android metadata                            # тексты и
 
 ## Что проверить перед выпуском
 
-- `./gradlew :app:testDebugUnitTest :app:lintDebug :app:bundleRelease` без `-PallowTestAds`.
+- Из `android/`: `scripts/release.sh android deploy track:internal dry_run:true` (unit-тесты, lint, подписанный `bundleRelease` без `-PallowTestAds`, проверка подписи AAB и проверка в Play; ничего не публикует и не отправляет в Firebase). Прямой `./gradlew :app:bundleRelease` без секретов из Infisical не пройдёт `checkReleaseConfig`.
 - На реальном телефоне с Play Store: покупка `remove_ads` тестовым аккаунтом (License testing в Play Console), баннер исчезает, после переустановки покупка восстанавливается.
 - Форма согласия в ЕЭЗ и пункт меню «Настройки рекламы и конфиденциальности». В ЕЭЗ без согласия (цель 1) события в DebugView не приходят; после согласия приходят. С купленным `remove_ads` формы нет.
 - Демо-режим: кнопка на экране входа открывает приложение без сети и без роутера.
