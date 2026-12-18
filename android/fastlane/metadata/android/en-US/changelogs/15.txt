@@ -1,0 +1,1 @@
+Christmas sale: removing ads is 40% off until December 25. A one-time purchase — no ads, forever. Updated libraries (Google Play Billing, Google Mobile Ads, Jetpack Compose) for better stability and security.

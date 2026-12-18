@@ -1,0 +1,1 @@
+Vánoční sleva: do 25. prosince je vypnutí reklam o 40 % levnější. Jednorázový nákup — a reklamy zmizí navždy. Aktualizované knihovny (Google Play Billing, Google Mobile Ads, Jetpack Compose) pro vyšší stabilitu a bezpečnost.
