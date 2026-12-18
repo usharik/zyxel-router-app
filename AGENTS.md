@@ -80,6 +80,9 @@ App slug: `routermanager` · Android package: `com.usharik.routermanager` · iOS
     takes at most one argument, a USD price such as `2.99`; anything else (a second argument, `dry_run:true`,
     `--dry-run`) exits 2 before any API call. Use the lane instead:
     `scripts/release.sh android product price:<P> dry_run:true` (read-only), then without `dry_run`.
+  - `tools/play-remove-ads-sale.rb <offer-id> <percent> <start> <end>` / `<offer-id> off` **changes the store**
+    (creates, activates or deactivates a discount offer of `remove_ads`) and has no dry-run mode. Without arguments it
+    only lists the offers. Any other argument shape exits 2 before any API call. See `store/README.md`.
   - `tools/publish_apk.sh` only copies a debug APK into a local or Google Drive folder; it does not touch Play.
   - No standalone script uploads a build or commits a Play edit; builds reach Play only through `scripts/release.sh`.
 - Deploy only through the fastlane lanes below. No manual uploads, no ad-hoc `curl`/API calls to Play or App Store Connect.

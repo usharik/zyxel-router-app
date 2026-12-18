@@ -38,6 +38,24 @@ def call(method, url, body = nil)
   response.body.to_s.empty? ? {} : JSON.parse(response.body)
 end
 
+# All arguments are checked before any API call; anything unexpected exits 2 (no dry-run mode: listing is read-only).
+USAGE = "usage: #{File.basename($0)} [<offer-id> <percent 1..99> <start YYYY-MM-DD> <end YYYY-MM-DD, exclusive> | <offer-id> off]"
+def usage!(reason)
+  warn "#{reason}\n#{USAGE}"
+  exit 2
+end
+DATE = /\A\d{4}-\d{2}-\d{2}\z/
+case ARGV.size
+when 0
+when 2 then usage!("second argument must be 'off'") unless ARGV[1] == "off"
+when 4
+  usage!("percent must be an integer 1..99") unless ARGV[1].match?(/\A\d{1,2}\z/) && (1..99).cover?(ARGV[1].to_i)
+  usage!("dates must be YYYY-MM-DD") unless ARGV[2].match?(DATE) && ARGV[3].match?(DATE)
+  usage!("end date must be after start date") unless ARGV[3] > ARGV[2]
+else usage!("wrong number of arguments")
+end
+usage!("offer id must be lower-case letters, digits and dashes") if ARGV[0] && !ARGV[0].match?(/\A[a-z0-9][a-z0-9-]{0,62}\z/)
+
 if ARGV.empty?
   puts JSON.pretty_generate(call(:get, "#{OPTION_API}/offers"))
   exit
@@ -54,9 +72,7 @@ if ARGV[1] == "off"
   exit
 end
 
-abort "Usage: #{$PROGRAM_NAME} <offer-id> <percent> <start YYYY-MM-DD> <end YYYY-MM-DD, exclusive>" unless ARGV.size == 4
-percent = Integer(ARGV[1])
-abort "Percent must be 1..99" unless (1..99).cover?(percent)
+percent = ARGV[1].to_i
 start_time, end_time = ARGV[2..3].map { |date| "#{date}T00:00:00Z" }
 
 # The discount applies in every region where the purchase option is sold, against its current regional price.
