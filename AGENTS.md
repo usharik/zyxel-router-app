@@ -39,8 +39,8 @@ bundle install                          # once
 bundle exec fastlane android test       # :app:testDebugUnitTest + :app:lintDebug
 ```
 
-Day-to-day Gradle/Xcode work (debug builds, unit tests) needs no secrets. Build and test locally first; GitHub Actions
-only checks pull requests.
+Day-to-day Gradle/Xcode work (debug builds, unit tests) needs no secrets. Build and test locally first: this repository
+has no GitHub Actions workflows, so nothing else checks a change.
 
 ### Standard lanes
 
@@ -60,16 +60,18 @@ Project-specific lanes (all through `scripts/release.sh android …`):
 |---|---|
 | `check_access` | Read-only check of the Play service-account key and of its access to the app. |
 | `internal` / `closed` | Aliases of `deploy track:internal` / `deploy track:alpha`; both accept `dry_run:true`. |
-| `promote from:internal to:alpha\|production` | Moves a release between tracks without a rebuild. **Publishes.** |
-| `metadata` | Uploads the store listing texts and graphics from `fastlane/metadata`. **Publishes.** |
-| `product price:1.99` | Creates or updates the one-time product `remove_ads` (`tools/play-remove-ads-product.rb`). **Publishes.** |
+| `promote from:internal to:alpha\|production [dry_run:true]` | Moves a release between tracks without a rebuild. `dry_run:true` only validates the move in Play (`validate_only`). **Publishes** otherwise. |
+| `metadata [dry_run:true]` | Uploads the store listing texts and graphics from `fastlane/metadata`. `dry_run:true` only validates the change in Play (`validate_only`). **Publishes** otherwise. |
+| `product price:1.99 [dry_run:true]` | Creates or updates the one-time product `remove_ads` (`tools/play-remove-ads-product.rb`). `dry_run:true` only reads and prints the product. **Publishes** otherwise. |
 
 Release status: the app is live in production (checked 2026-12-18), so uploads use `release_status: completed`. Set
 `RELEASE_STATUS=draft` in the environment to upload a draft instead. Before a release raise `versionCode` /
 `versionName` in `android/app/build.gradle.kts`: Play rejects a versionCode that is not above the published one.
 
 Gradle guard: `checkReleaseConfig` fails a release build that has test AdMob ids, no `app/google-services.json` or no
-upload key. `-PallowTestAds` skips it for a local check of the R8 build (debug-signed, never uploaded).
+upload key. `-PallowTestAds` skips it for a local check of the R8 build, which must never be uploaded. That build is debug-signed
+only when there is no upload signing config: with `ANDROID_UPLOAD_*` in the environment or a legacy
+`keystore.properties` it is signed with the upload key even with the flag.
 
 Before pushing a change that touches the build, signing, versions or fastlane, run:
 

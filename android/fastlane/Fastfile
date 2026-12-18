@@ -64,35 +64,51 @@ platform :android do
     deploy(track: "alpha", dry_run: options[:dry_run])
   end
 
-  desc "Перенести выпуск между треками без новой сборки: from:internal to:alpha|production"
+  desc "Перенести выпуск между треками без новой сборки: from:internal to:alpha|production; " \
+       "dry_run:true только проверяет перенос в Play (validate_only), ничего не публикует"
   lane :promote do |options|
+    dry_run = Msec.dry_run?(options)
     Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
-    from = options[:from] || "internal"
-    to = options[:to] || "alpha"
-    upload_to_play_store(
-      track: from, track_promote_to: to, release_status: release_status,
+    from = (options[:from] || "internal").to_s
+    to = (options[:to] || "alpha").to_s
+    UI.user_error!("Неизвестный трек #{from} / #{to}") unless Msec::PLAY_TRACKS.include?(from) && Msec::PLAY_TRACKS.include?(to)
+    play_change(
+      dry_run,
+      # release_status выбирает выпуск в исходном треке, track_promote_release_status задаёт статус в целевом.
+      track: from, track_promote_to: to, release_status: release_status, track_promote_release_status: release_status,
       skip_upload_aab: true, skip_upload_apk: true, skip_upload_metadata: true,
       skip_upload_changelogs: true, skip_upload_images: true, skip_upload_screenshots: true,
     )
   end
 
-  desc "Тексты карточки, значок, обложка и скриншоты из fastlane/metadata (без сборки)"
-  lane :metadata do
+  desc "Тексты карточки, значок, обложка и скриншоты из fastlane/metadata (без сборки); " \
+       "dry_run:true только проверяет правку в Play (validate_only), ничего не публикует"
+  lane :metadata do |options|
+    dry_run = Msec.dry_run?(options)
     Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
     # supply привязывает правку карточки к выпуску: берём последний выпуск внутреннего тестирования.
     version_code = google_play_track_version_codes(track: "internal").max
     UI.user_error!("Сначала загрузите сборку: scripts/release.sh android deploy track:internal") unless version_code
-    upload_to_play_store(
+    play_change(
+      dry_run,
       track: "internal", version_code: version_code, release_status: release_status,
       skip_upload_aab: true, skip_upload_apk: true, skip_upload_changelogs: true,
       sync_image_upload: true,   # одинаковые картинки повторно не загружаются
     )
   end
 
-  desc "Разовая покупка remove_ads (после первой загрузки AAB): product price:1.99"
+  desc "Разовая покупка remove_ads (после первой загрузки AAB): product price:1.99; " \
+       "dry_run:true только показывает товар, как он есть в Play (чтение), ничего не меняет"
   lane :product do |options|
+    dry_run = Msec.dry_run?(options)
     Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
-    sh("ruby", File.join(PROJECT_ROOT, "..", "tools", "play-remove-ads-product.rb"), (options[:price] || "1.99").to_s)
+    tool = File.join(PROJECT_ROOT, "..", "tools", "play-remove-ads-product.rb")
+    if dry_run
+      sh("ruby", tool)   # без аргументов скрипт только читает товар
+      UI.success("DRY RUN: товар только прочитан, ничего не изменено.")
+    else
+      sh("ruby", tool, (options[:price] || "1.99").to_s)
+    end
   end
 
   private_lane :upload_aab do |options|
@@ -106,6 +122,15 @@ platform :android do
       skip_upload_screenshots: true,
       skip_upload_changelogs: !File.directory?(File.join(__dir__, "metadata/android/en-US/changelogs")),
     )
+  end
+
+  # Правка в Play без AAB. dry_run: то же самое в режиме validate_only (правка проверяется, но не фиксируется;
+  # фиксация дополнительно заблокирована на время вызова), иначе настоящая публикация.
+  def play_change(dry_run, **params)
+    return upload_to_play_store(**params) unless dry_run
+
+    Msec.block_play_commit { upload_to_play_store(**params, validate_only: true) }
+    UI.success("DRY RUN: Play проверил правку. Ничего не опубликовано.")
   end
 
   def release_status
