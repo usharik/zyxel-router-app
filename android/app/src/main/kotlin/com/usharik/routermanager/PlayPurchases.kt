@@ -182,7 +182,8 @@ class PlayPurchases(context: Context) {
     }
 
     private fun Purchase.snapshot() = PurchaseSnapshot(
-        products = products,
+        // Billing 9.2: getProducts() устарел, список товаров покупки — getProductsList().
+        products = productsList.map { it.productId },
         purchased = purchaseState == Purchase.PurchaseState.PURCHASED,
         pending = purchaseState == Purchase.PurchaseState.PENDING,
         acknowledged = isAcknowledged,
