@@ -116,7 +116,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Firebase: без google-services.json SDK не инициализируется, Telemetry тогда ничего не отправляет.
-    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-crashlytics")
     // Реклама, согласие GDPR, покупка «без рекламы», оценка в Google Play.
