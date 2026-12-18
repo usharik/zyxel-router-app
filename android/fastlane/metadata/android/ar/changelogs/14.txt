@@ -1,0 +1,1 @@
+تحديث المكتبات (Google Play Billing وGoogle Mobile Ads وJetpack Compose) لمزيد من الاستقرار والأمان.
