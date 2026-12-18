@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -212,7 +213,7 @@ class AdsConsent(private val app: Application) {
             val purposes = app.getSharedPreferences(app.packageName + "_preferences", android.content.Context.MODE_PRIVATE).getString("IABTCF_PurposeConsents", null)
             val allowed = AdPacing.analyticsAllowed(required, purposes)
             Telemetry.setCollectionEnabled(allowed)
-            storedDecision(app).edit().putBoolean(KEY_ANALYTICS, allowed).apply()
+            storedDecision(app).edit { putBoolean(KEY_ANALYTICS, allowed) }
         }
         if (!information.canRequestAds() || initializing || initialized) return
         initializing = true
@@ -246,10 +247,8 @@ fun AdBanner(showAd: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = maxWidth.value.toInt().coerceAtLeast(1)
-        // Обычная высота (50–60 dp на телефоне). «Большой» размер, который SDK 25 советует взамен, занимает до 15% экрана —
-        // для служебного приложения это навязчиво. Если обычный размер уберут из SDK — перейти на getLargeAnchored….
-        @Suppress("DEPRECATION")
-        val adSize = remember(context, width) { AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, width) }
+        // Большой закреплённый адаптивный размер: обычный (getCurrentOrientationAnchored…) в SDK 25 устарел.
+        val adSize = remember(context, width) { AdSize.getLargeAnchoredAdaptiveBannerAdSize(context, width) }
         Box(Modifier.fillMaxWidth().height(adSize.height.dp)) {
             if (showAd) LoadedBanner(adSize)
         }

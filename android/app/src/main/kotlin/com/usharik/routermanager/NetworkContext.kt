@@ -31,8 +31,7 @@ fun currentNetwork(context: Context): NetworkContext = runCatching {
         else -> LinkKind.OTHER
     }
     // Шлюз берётся у Wi-Fi или Ethernet, даже если активна VPN или мобильная сеть: роутер — там.
-    @Suppress("DEPRECATION")
-    val local = active?.takeIf { localCaps(caps) } ?: cm.allNetworks.firstOrNull { localCaps(cm.getNetworkCapabilities(it)) }
+    val local = active?.takeIf { localCaps(caps) } ?: LocalNetworks.all(context).firstOrNull { localCaps(cm.getNetworkCapabilities(it)) }
     val gateway = local?.let(cm::getLinkProperties)?.routes
         ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address && !it.gateway!!.isAnyLocalAddress }
         ?.gateway?.hostAddress

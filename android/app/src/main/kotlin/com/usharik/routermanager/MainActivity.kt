@@ -1,5 +1,6 @@
 package com.usharik.routermanager
 
+import android.content.ClipData
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +25,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
@@ -44,7 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -57,14 +62,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -285,6 +287,21 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
     // а не дописывается к нему. Адрес, подставленный извне (шлюз, сохранённый), приходит с курсором в конце.
     var addressField by remember { mutableStateOf(TextFieldValue(s.address, TextRange(s.address.length))) }
     if (addressField.text != s.address) addressField = TextFieldValue(s.address, TextRange(s.address.length))
+    // Пароль хранит модель; у поля своё TextFieldState. Набранное уходит в модель, а в поле попадает только пароль,
+    // заданный извне (сохранённый, сброшенный): значение, которое поле само только что отправило, его не перезаписывает,
+    // иначе при быстром наборе запоздавшее состояние модели стёрло бы последние символы.
+    val passwordField = rememberTextFieldState(s.password)
+    val passwordSent = remember { arrayOf(s.password) }
+    LaunchedEffect(passwordField) {
+        snapshotFlow { passwordField.text.toString() }.collect { v ->
+            passwordSent[0] = v
+            if (v != vm.state.value.password) vm.edit { it.copy(password = v) }
+        }
+    }
+    LaunchedEffect(s.password) {
+        val current = vm.state.value.password
+        if (current != passwordSent[0] && current != passwordField.text.toString()) passwordField.setTextAndPlaceCursorAtEnd(current)
+    }
     // Box центрирует форму, а Column прокручивается, когда она не помещается (клавиатура, альбомная ориентация).
     Box(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.Center) { Column(
         Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -303,11 +320,11 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
             s.username, { v -> vm.edit { it.copy(username = v) } }, Modifier.fillMaxWidth(), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_user)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
         )
-        OutlinedTextField(
-            s.password, { v -> vm.edit { it.copy(password = v) } }, Modifier.fillMaxWidth(), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_password)) }, singleLine = true,
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+        OutlinedSecureTextField(
+            passwordField, Modifier.fillMaxWidth(), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_password)) },
+            textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (canSubmit) vm.submitLogin() }),
+            onKeyboardAction = { if (canSubmit) vm.submitLogin() },
             trailingIcon = {
                 IconButton({ showPassword = !showPassword }) {
                     Icon(if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (showPassword) stringResource(R.string.hide_password) else stringResource(R.string.show_password))
@@ -351,7 +368,7 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
 @Composable
 private fun rememberSecondsUntil(until: Long): Int {
     fun left() = ((until - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0).toInt()
-    var seconds by remember(until) { mutableStateOf(left()) }
+    var seconds by remember(until) { mutableIntStateOf(left()) }
     LaunchedEffect(until) {
         while (seconds > 0) {
             delay(250)
@@ -461,7 +478,7 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
     val currentAdsActive by rememberUpdatedState(adsActive)
     val keyboardVisible by rememberUpdatedState(WindowInsets.isImeVisible)
     val internetUp by rememberUpdatedState(s.snapshot?.internetUp == true)
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val tabs = listOf<Pair<String, ImageVector>>(
@@ -518,10 +535,13 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
             DropdownMenu(menu, { menu = false }) {
                 TrackOverlay()
                 if (!s.demo) DropdownMenuItem({ Text(stringResource(R.string.menu_copy_diagnostics)) }, {
-                    clipboard.setText(AnnotatedString(s.snapshot?.schema.orEmpty()))
+                    val diagnostics = ClipData.newPlainText(diagnosticsCopied, s.snapshot?.schema.orEmpty()).toClipEntry()
                     menu = false
-                    // С Android 13 система сама показывает уведомление о копировании.
-                    if (Build.VERSION.SDK_INT < 33) scope.launch { snackbar.showSnackbar(diagnosticsCopied) }
+                    scope.launch {
+                        clipboard.setClipEntry(diagnostics)
+                        // С Android 13 система сама показывает уведомление о копировании.
+                        if (Build.VERSION.SDK_INT < 33) snackbar.showSnackbar(diagnosticsCopied)
+                    }
                 })
                 DropdownMenuItem({ Text(stringResource(R.string.menu_reboot)) }, { confirm = true; menu = false }, enabled = !s.rebooting)
                 if (canOffer) DropdownMenuItem({ Text(offer.formattedPrice?.let { price -> offer.sale?.let { stringResource(R.string.menu_remove_ads_sale, price, it.percent) } ?: stringResource(R.string.menu_remove_ads_price, price) } ?: stringResource(R.string.menu_remove_ads)) }, { menu = false; buyRemoveAds("menu") })

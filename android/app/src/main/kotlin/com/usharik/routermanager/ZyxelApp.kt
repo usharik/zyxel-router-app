@@ -23,6 +23,8 @@ class ZyxelApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Telemetry.install(FirebaseSink.create(this))
+        // Сети Wi-Fi и Ethernet Android сообщает колбэком: слежение заранее, чтобы к экрану входа список был готов.
+        LocalNetworks.start(this)
         // QR-код сети с паролем внутри мог остаться, если процесс завершился при открытом окне «Поделиться».
         Thread { File(cacheDir, SHARED_CACHE_DIR).deleteRecursively() }.start()
     }

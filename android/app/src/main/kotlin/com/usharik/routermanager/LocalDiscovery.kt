@@ -342,7 +342,7 @@ internal fun mergeIdentities(vararg parts: Map<String, NetworkIdentity>): Map<St
 }
 
 /** Настоящий опрос сети, привязанный к Wi-Fi или Ethernet (при мобильном интернете пакеты ушли бы не туда). */
-class NetworkDiscovery(context: Context) : LocalDiscovery {
+class NetworkDiscovery(private val context: Context) : LocalDiscovery {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
 
     private fun localNetwork(): Network? {
@@ -350,8 +350,7 @@ class NetworkDiscovery(context: Context) : LocalDiscovery {
             it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
         } == true
         connectivity.activeNetwork.takeIf(::local)?.let { return it }
-        @Suppress("DEPRECATION")
-        return connectivity.allNetworks.firstOrNull(::local)
+        return LocalNetworks.all(context).firstOrNull(::local)
     }
 
     override suspend fun discover(ips: List<String>): DiscoveryResult {
