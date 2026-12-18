@@ -17,6 +17,8 @@ check_args() {
   # подкоманды fastlane, исполняющие действия в обход lanes (и их проверок dry_run), запрещены
   case "$1" in run|action|actions|init|new_action|new_plugin|add_plugin|install_plugins|update_plugins|update_fastlane|trigger|socket_server|env)
     die "подкоманда fastlane '$1' через release.sh недоступна: только [платформа] lane key:value" ;; esac
+  # после платформы обязателен lane: иначе fastlane запустится с секретами и спросит lane интерактивно
+  case "$1" in ios|android) [[ ${2:-} =~ $word ]] || die "после '$1' укажите lane: scripts/release.sh $1 <lane> [key:value …]" ;; esac
   for a in "$@"; do
     i=$((i+1))
     # опции fastlane (--env, --verbose, --troubleshoot …) через release.sh не передаются
