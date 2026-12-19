@@ -63,6 +63,10 @@
     <string name="offer_text">A one-time purchase removes ads for good and supports development.</string>
     <string name="remove_ads_for">Remove ads for %1$s</string>
     <string name="not_now">Not now</string>
+    <string name="menu_remove_ads_sale">Remove ads · %1$s (−%2$d%%)</string>
+    <string name="sale_title">Christmas sale: ad removal −%1$d%%</string>
+    <string name="sale_text_until">Until %1$s, removing ads costs %2$s instead of %3$s. A one-time purchase — no ads, forever.</string>
+    <string name="sale_text">Removing ads now costs %1$s instead of %2$s. A one-time purchase — no ads, forever.</string>
     <string name="after_ad_title">Remove ads for good?</string>
     <string name="after_ad_text">A one-time purchase turns off the banner and full-screen ads on all your devices with this Google account.</string>
     <string name="version">Version %1$s</string>

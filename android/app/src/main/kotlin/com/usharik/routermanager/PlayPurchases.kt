@@ -41,6 +41,8 @@ class PlayPurchases(context: Context) {
 
     private val main = Handler(Looper.getMainLooper())
     private var productDetails: ProductDetails? = null
+    /** Все предложения на [REMOVE_ADS_PRODUCT_ID]: базовая цена и скидки, если они заведены в Play. */
+    private var offers: List<OfferSnapshot> = emptyList()
     private var connecting = false
     /** Растёт с каждым обновлением покупок: запрос, начатый раньше, не должен отозвать только что сделанную покупку. */
     private var purchaseUpdates = 0
@@ -89,13 +91,16 @@ class PlayPurchases(context: Context) {
 
     /** Открывает окно покупки Play; false, если товар ещё не загружен (нет сети или Play недоступен). */
     fun launchRemoveAds(activity: Activity, source: String): Boolean {
-        Telemetry.event("remove_ads_clicked", mapOf("source" to source))
+        Telemetry.event("remove_ads_clicked", buildMap {
+            put("source", source)
+            offerState.value.sale?.let { put("offer_id", it.offerId) }
+        })
         val details = productDetails ?: run {
             failed("product_not_loaded", null)
             refresh()
             return false
         }
-        val offerToken = details.oneTimePurchaseOfferDetails?.offerToken?.takeIf { it.isNotEmpty() } ?: run {
+        val offerToken = RemoveAdsOffers.choose(offers, System.currentTimeMillis())?.offer?.token ?: run {
             failed("no_offer", null)
             return false
         }
@@ -107,7 +112,8 @@ class PlayPurchases(context: Context) {
     }
 
     private fun syncWithPlay() {
-        if (productDetails == null) queryProduct()
+        // Скидка могла закончиться, пока приложение было открыто: цена без неё и новые предложения — из Play.
+        if (productDetails == null || offerState.value.sale?.endsAt?.let { System.currentTimeMillis() >= it } == true) queryProduct()
         queryPurchases()
     }
 
@@ -121,7 +127,9 @@ class PlayPurchases(context: Context) {
                 }
                 val removeAds = details.productDetailsList.firstOrNull { it.productId == REMOVE_ADS_PRODUCT_ID }
                 productDetails = removeAds
-                offerState.update { it.copy(formattedPrice = removeAds?.oneTimePurchaseOfferDetails?.formattedPrice) }
+                offers = removeAds?.oneTimePurchaseOfferDetailsList.orEmpty().map { it.snapshot() }
+                val choice = RemoveAdsOffers.choose(offers, System.currentTimeMillis())
+                offerState.update { it.copy(formattedPrice = choice?.offer?.formattedPrice, sale = choice?.sale) }
             }
         }
     }
@@ -180,6 +188,17 @@ class PlayPurchases(context: Context) {
             }
         }
     }
+
+    private fun ProductDetails.OneTimePurchaseOfferDetails.snapshot() = OfferSnapshot(
+        offerId = offerId,
+        token = offerToken.orEmpty(),
+        formattedPrice = formattedPrice,
+        priceMicros = priceAmountMicros,
+        fullPriceMicros = fullPriceMicros,
+        percent = discountDisplayInfo?.percentageDiscount,
+        startsAt = validTimeWindow?.startTimeMillis,
+        endsAt = validTimeWindow?.endTimeMillis,
+    )
 
     private fun Purchase.snapshot() = PurchaseSnapshot(
         // Billing 9.2: getProducts() устарел, список товаров покупки — getProductsList().

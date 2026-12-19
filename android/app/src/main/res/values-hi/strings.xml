@@ -63,6 +63,10 @@
     <string name="offer_text">एक बार की खरीदारी से विज्ञापन हमेशा के लिए हट जाते हैं और ऐप को बेहतर बनाने में मदद मिलती है.</string>
     <string name="remove_ads_for">%1$s में विज्ञापन हटाएं</string>
     <string name="not_now">अभी नहीं</string>
+    <string name="menu_remove_ads_sale">विज्ञापन हटाएं · %1$s (−%2$d%%)</string>
+    <string name="sale_title">क्रिसमस सेल: विज्ञापन हटाने पर %1$d%% छूट</string>
+    <string name="sale_text_until">%1$s तक विज्ञापन हटाने की कीमत %3$s की जगह %2$s है। एक बार की खरीद — हमेशा के लिए विज्ञापन-मुक्त।</string>
+    <string name="sale_text">अभी विज्ञापन हटाने की कीमत %2$s की जगह %1$s है। एक बार की खरीद — हमेशा के लिए विज्ञापन-मुक्त।</string>
     <string name="after_ad_title">विज्ञापन हमेशा के लिए हटाएं?</string>
     <string name="after_ad_text">एक बार की खरीदारी से इस Google खाते वाले आपके सभी डिवाइस पर बैनर और फ़ुल-स्क्रीन विज्ञापन बंद हो जाते हैं.</string>
     <string name="version">वर्शन %1$s</string>

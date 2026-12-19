@@ -63,6 +63,10 @@
     <string name="offer_text">Разовая покупка навсегда убирает рекламу и помогает развивать приложение.</string>
     <string name="remove_ads_for">Отключить рекламу за %1$s</string>
     <string name="not_now">Не сейчас</string>
+    <string name="menu_remove_ads_sale">Отключить рекламу · %1$s (−%2$d%%)</string>
+    <string name="sale_title">Рождественская скидка %1$d%% на отключение рекламы</string>
+    <string name="sale_text_until">До %1$s отключение рекламы стоит %2$s вместо %3$s. Разовая покупка — и рекламы больше не будет.</string>
+    <string name="sale_text">Сейчас отключение рекламы стоит %1$s вместо %2$s. Разовая покупка — и рекламы больше не будет.</string>
     <string name="after_ad_title">Убрать рекламу насовсем?</string>
     <string name="after_ad_text">Разовая покупка отключает баннер и полноэкранную рекламу на всех ваших устройствах с этим аккаунтом Google.</string>
     <string name="version">Версия %1$s</string>

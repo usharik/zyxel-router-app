@@ -10,8 +10,45 @@ data class PurchaseSnapshot(val products: List<String>, val purchased: Boolean, 
 
 data class RemoveAdsStatus(val owned: Boolean, val pending: Boolean, val tokensToAcknowledge: List<String>)
 
-/** Что показывает интерфейс про покупку: цена из Play (null, пока неизвестна) и ожидающая оплата. */
-data class RemoveAdsOffer(val formattedPrice: String? = null, val pending: Boolean = false)
+/** Что показывает интерфейс про покупку: цена из Play (null, пока неизвестна), ожидающая оплата и действующая скидка. */
+data class RemoveAdsOffer(val formattedPrice: String? = null, val pending: Boolean = false, val sale: RemoveAdsSale? = null)
+
+/** Скидка Play на отключение рекламы: [fullPrice] — цена без неё, [endsAt] — конец действия (мс Unix, не включая). */
+data class RemoveAdsSale(val offerId: String, val percent: Int, val fullPrice: String, val endsAt: Long?)
+
+/** Предложение Play на покупку, сведённое к полям выбора; [offerId] null — базовая цена варианта покупки. */
+data class OfferSnapshot(
+    val offerId: String?,
+    val token: String,
+    val formattedPrice: String,
+    val priceMicros: Long,
+    val fullPriceMicros: Long? = null,
+    val percent: Int? = null,
+    val startsAt: Long? = null,
+    val endsAt: Long? = null,
+)
+
+/** Цена и скидка для кнопок «Отключить рекламу». */
+data class RemoveAdsChoice(val offer: OfferSnapshot, val sale: RemoveAdsSale?)
+
+object RemoveAdsOffers {
+    /**
+     * Самое дешёвое предложение, действующее в [now]. Скидка (например, рождественская) заводится в Play Console как
+     * предложение варианта покупки; когда её срок выходит, Play перестаёт её отдавать, но список мог быть получен раньше.
+     */
+    fun choose(offers: List<OfferSnapshot>, now: Long): RemoveAdsChoice? {
+        val active = offers.filter { it.token.isNotEmpty() && (it.startsAt ?: Long.MIN_VALUE) <= now && now < (it.endsAt ?: Long.MAX_VALUE) }
+        val best = active.minByOrNull { it.priceMicros } ?: return null
+        val base = active.firstOrNull { it.offerId == null }
+        val full = best.fullPriceMicros ?: base?.priceMicros
+        val fullText = base?.formattedPrice
+        val sale = if (best.offerId != null && full != null && fullText != null && full > best.priceMicros) {
+            val percent = best.percent ?: Math.round(100.0 * (full - best.priceMicros) / full).toInt()
+            RemoveAdsSale(best.offerId, percent, fullText, best.endsAt)
+        } else null
+        return RemoveAdsChoice(best, sale)
+    }
+}
 
 object RemoveAdsPurchases {
     /**
@@ -57,6 +94,8 @@ data class AdPacingState(
     val offerHandledAt: Long = 0,
     val reviewAskedAt: Long = 0,
     val reviewAskedVersion: Int = 0,
+    /** Скидка ([RemoveAdsSale.offerId]), о которой пользователь уже узнал: купил или ответил «не сейчас». */
+    val saleSeen: String = "",
 )
 
 /**
@@ -66,7 +105,8 @@ data class AdPacingState(
  *   после сохранения изменений — лишь каждое [CHANGES_PER_AD]-е;
  * - никогда во время ввода, при открытом окне и после нового касания экрана ([interfaceIdle]), не на экране входа;
  * - предложение отключить рекламу — карточкой после [OFFER_AFTER_SESSIONS] подключений, затем раз в [OFFER_REPEAT_MS],
- *   и диалогом сразу после закрытой рекламы, но не чаще раза в [AFTER_AD_OFFER_REPEAT_MS].
+ *   и диалогом сразу после закрытой рекламы, но не чаще раза в [AFTER_AD_OFFER_REPEAT_MS];
+ * - о скидке карточка сообщает всем сразу, без порога подключений, и один раз на каждую скидку ([saleOfferDue]).
  */
 object AdPacing {
     const val GRACE_MS = 24 * 60 * 60 * 1000L
@@ -86,7 +126,8 @@ object AdPacing {
 
     fun interstitialShown(state: AdPacingState, now: Long) = state.copy(changesSinceAd = 0, lastInterstitialAt = now)
 
-    fun offerHandled(state: AdPacingState, now: Long) = state.copy(offerHandledAt = now)
+    fun offerHandled(state: AdPacingState, now: Long, saleId: String? = null) =
+        state.copy(offerHandledAt = now, saleSeen = saleId ?: state.saleSeen)
 
     fun reviewAsked(state: AdPacingState, now: Long, version: Int) = state.copy(reviewAskedAt = now, reviewAskedVersion = version)
 
@@ -101,6 +142,9 @@ object AdPacing {
 
     fun offerDue(state: AdPacingState, now: Long) =
         state.sessions >= OFFER_AFTER_SESSIONS && !within(state.offerHandledAt, now, OFFER_REPEAT_MS)
+
+    /** Объявление о скидке [saleId]: показывается, пока пользователь на него не ответил. */
+    fun saleOfferDue(state: AdPacingState, saleId: String) = state.saleSeen != saleId
 
     fun afterAdOfferDue(state: AdPacingState, now: Long) = !within(state.offerHandledAt, now, AFTER_AD_OFFER_REPEAT_MS)
 

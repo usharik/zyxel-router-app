@@ -63,6 +63,10 @@
     <string name="offer_text">একবার কিনলেই বিজ্ঞাপন চিরতরে বন্ধ হবে, আর অ্যাপের উন্নয়নে সহায়তা হবে।</string>
     <string name="remove_ads_for">%1$s দিয়ে বিজ্ঞাপন সরান</string>
     <string name="not_now">এখন নয়</string>
+    <string name="menu_remove_ads_sale">বিজ্ঞাপন সরান · %1$s (−%2$d%%)</string>
+    <string name="sale_title">ক্রিসমাস সেল: বিজ্ঞাপন সরাতে %1$d%% ছাড়</string>
+    <string name="sale_text_until">%1$s পর্যন্ত বিজ্ঞাপন সরানোর দাম %3$s-এর বদলে %2$s। একবারের কেনাকাটা — চিরকালের জন্য বিজ্ঞাপনমুক্ত।</string>
+    <string name="sale_text">এখন বিজ্ঞাপন সরানোর দাম %2$s-এর বদলে %1$s। একবারের কেনাকাটা — চিরকালের জন্য বিজ্ঞাপনমুক্ত।</string>
     <string name="after_ad_title">বিজ্ঞাপন চিরতরে বন্ধ করবেন?</string>
     <string name="after_ad_text">একবার কিনলেই এই Google অ্যাকাউন্টের সব ডিভাইসে ব্যানার ও ফুল-স্ক্রিন বিজ্ঞাপন বন্ধ হয়ে যাবে।</string>
     <string name="version">ভার্সন %1$s</string>

@@ -1,5 +1,6 @@
 package com.usharik.routermanager
 
+import android.content.ClipData
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +25,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
@@ -44,7 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -57,14 +62,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -285,6 +287,21 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
     // а не дописывается к нему. Адрес, подставленный извне (шлюз, сохранённый), приходит с курсором в конце.
     var addressField by remember { mutableStateOf(TextFieldValue(s.address, TextRange(s.address.length))) }
     if (addressField.text != s.address) addressField = TextFieldValue(s.address, TextRange(s.address.length))
+    // Пароль хранит модель; у поля своё TextFieldState. Набранное уходит в модель, а в поле попадает только пароль,
+    // заданный извне (сохранённый, сброшенный): значение, которое поле само только что отправило, его не перезаписывает,
+    // иначе при быстром наборе запоздавшее состояние модели стёрло бы последние символы.
+    val passwordField = rememberTextFieldState(s.password)
+    val passwordSent = remember { arrayOf(s.password) }
+    LaunchedEffect(passwordField) {
+        snapshotFlow { passwordField.text.toString() }.collect { v ->
+            passwordSent[0] = v
+            if (v != vm.state.value.password) vm.edit { it.copy(password = v) }
+        }
+    }
+    LaunchedEffect(s.password) {
+        val current = vm.state.value.password
+        if (current != passwordSent[0] && current != passwordField.text.toString()) passwordField.setTextAndPlaceCursorAtEnd(current)
+    }
     // Box центрирует форму, а Column прокручивается, когда она не помещается (клавиатура, альбомная ориентация).
     Box(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.Center) { Column(
         Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -303,11 +320,11 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
             s.username, { v -> vm.edit { it.copy(username = v) } }, Modifier.fillMaxWidth(), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_user)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
         )
-        OutlinedTextField(
-            s.password, { v -> vm.edit { it.copy(password = v) } }, Modifier.fillMaxWidth(), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_password)) }, singleLine = true,
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+        OutlinedSecureTextField(
+            passwordField, Modifier.fillMaxWidth(), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_password)) },
+            textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (canSubmit) vm.submitLogin() }),
+            onKeyboardAction = { if (canSubmit) vm.submitLogin() },
             trailingIcon = {
                 IconButton({ showPassword = !showPassword }) {
                     Icon(if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (showPassword) stringResource(R.string.hide_password) else stringResource(R.string.show_password))
@@ -351,7 +368,7 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
 @Composable
 private fun rememberSecondsUntil(until: Long): Int {
     fun left() = ((until - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0).toInt()
-    var seconds by remember(until) { mutableStateOf(left()) }
+    var seconds by remember(until) { mutableIntStateOf(left()) }
     LaunchedEffect(until) {
         while (seconds > 0) {
             delay(250)
@@ -461,7 +478,7 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
     val currentAdsActive by rememberUpdatedState(adsActive)
     val keyboardVisible by rememberUpdatedState(WindowInsets.isImeVisible)
     val internetUp by rememberUpdatedState(s.snapshot?.internetUp == true)
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val tabs = listOf<Pair<String, ImageVector>>(
@@ -518,13 +535,16 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
             DropdownMenu(menu, { menu = false }) {
                 TrackOverlay()
                 if (!s.demo) DropdownMenuItem({ Text(stringResource(R.string.menu_copy_diagnostics)) }, {
-                    clipboard.setText(AnnotatedString(s.snapshot?.schema.orEmpty()))
+                    val diagnostics = ClipData.newPlainText(diagnosticsCopied, s.snapshot?.schema.orEmpty()).toClipEntry()
                     menu = false
-                    // С Android 13 система сама показывает уведомление о копировании.
-                    if (Build.VERSION.SDK_INT < 33) scope.launch { snackbar.showSnackbar(diagnosticsCopied) }
+                    scope.launch {
+                        clipboard.setClipEntry(diagnostics)
+                        // С Android 13 система сама показывает уведомление о копировании.
+                        if (Build.VERSION.SDK_INT < 33) snackbar.showSnackbar(diagnosticsCopied)
+                    }
                 })
                 DropdownMenuItem({ Text(stringResource(R.string.menu_reboot)) }, { confirm = true; menu = false }, enabled = !s.rebooting)
-                if (canOffer) DropdownMenuItem({ Text(offer.formattedPrice?.let { stringResource(R.string.menu_remove_ads_price, it) } ?: stringResource(R.string.menu_remove_ads)) }, { menu = false; buyRemoveAds("menu") })
+                if (canOffer) DropdownMenuItem({ Text(offer.formattedPrice?.let { price -> offer.sale?.let { stringResource(R.string.menu_remove_ads_sale, price, it.percent) } ?: stringResource(R.string.menu_remove_ads_price, price) } ?: stringResource(R.string.menu_remove_ads)) }, { menu = false; buyRemoveAds("menu") })
                 if (ads.consent.privacyOptionsRequired) DropdownMenuItem({ Text(stringResource(R.string.menu_privacy_options)) }, { menu = false; activity?.let(ads::showPrivacyOptions) })
                 DropdownMenuItem({ Text(stringResource(R.string.menu_about)) }, { menu = false; about = true })
                 DropdownMenuItem({ Text(stringResource(if (s.demo) R.string.demo_exit else R.string.menu_logout)) }, { menu = false; vm.logout() })
@@ -603,8 +623,10 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
                 s.banner?.let { Banner(it) { vm.edit { st -> st.copy(banner = null) } } }
                 when (tab) {
                     0 -> s.snapshot?.let {
-                        val showOffer = adsActive && canOffer && offer.formattedPrice != null && AdPacing.offerDue(pacing, AdPacingStore.now())
-                        Overview(it, s.updatedAt, s.drops, if (showOffer) ({ RemoveAdsCard(offer.formattedPrice, { buyRemoveAds("card") }, ads::dismissOffer) }) else null)
+                        // О скидке — всем сразу и один раз на скидку; без неё — по обычному расписанию.
+                        val due = offer.sale?.let { sale -> AdPacing.saleOfferDue(pacing, sale.offerId) } ?: AdPacing.offerDue(pacing, AdPacingStore.now())
+                        val showOffer = adsActive && canOffer && offer.formattedPrice != null && due
+                        Overview(it, s.updatedAt, s.drops, if (showOffer) ({ RemoveAdsCard(offer, { buyRemoveAds("card") }, ads::dismissOffer) }) else null)
                     }
                     1 -> s.snapshot?.let { Devices(s, vm) }
                     2 -> s.snapshot?.let { Wifi(it, vm) }
@@ -625,7 +647,7 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
             dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    if (ads.afterAdOffer && canOffer) AfterAdOfferDialog(offer.formattedPrice, { buyRemoveAds("after_ad") }, ads::dismissOffer)
+    if (ads.afterAdOffer && canOffer) AfterAdOfferDialog(offer, { buyRemoveAds("after_ad") }, ads::dismissOffer)
     // Покупка из «О приложении» сначала закрывает окно, чтобы сообщение о недоступном Play не оказалось под затемнением.
     val restore by ads.purchases.restore.collectAsStateWithLifecycle()
     if (about) AboutDialog(adFree, offer, restore, { about = false; buyRemoveAds("about") }, ads.purchases::restore) { about = false; ads.purchases.clearRestore() }
@@ -696,18 +718,47 @@ private fun Overview(s: RouterSnapshot, updatedAt: Long, drops: List<ConnectionD
     }
 }
 
-/** Предложение отключить рекламу внизу «Обзора» постоянному пользователю; любая кнопка убирает его на месяц. */
+/** Кнопка покупки: цена из Play, со скидкой — уже сниженная. */
 @Composable
-private fun RemoveAdsCard(price: String?, onBuy: () -> Unit, onDismiss: () -> Unit) {
+private fun removeAdsLabel(offer: RemoveAdsOffer) = offer.formattedPrice?.let { stringResource(R.string.remove_ads_for, it) } ?: stringResource(R.string.menu_remove_ads)
+
+/** «Рождественская скидка 40%» и «до 25 декабря X вместо Y»; дата — последний день скидки в часовом поясе телефона. */
+@Composable
+private fun saleTitle(sale: RemoveAdsSale) = stringResource(R.string.sale_title, sale.percent)
+
+@Composable
+private fun saleText(sale: RemoveAdsSale, price: String?): String {
+    val context = LocalContext.current
+    val newPrice = price ?: return stringResource(R.string.offer_text)
+    return sale.endsAt?.let {
+        val lastDay = android.text.format.DateUtils.formatDateTime(context, it - 1, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_NO_YEAR)
+        stringResource(R.string.sale_text_until, lastDay, newPrice, sale.fullPrice)
+    } ?: stringResource(R.string.sale_text, newPrice, sale.fullPrice)
+}
+
+/** Analytics: какая скидка была на экране, если была. */
+private fun offerParams(placement: String, offer: RemoveAdsOffer) = buildMap<String, Any> {
+    put("placement", placement)
+    offer.sale?.let { put("offer_id", it.offerId) }
+}
+
+/**
+ * Предложение отключить рекламу внизу «Обзора» постоянному пользователю; любая кнопка убирает его на месяц.
+ * Во время скидки это объявление о ней: его видят все, пока не ответят.
+ */
+@Composable
+private fun RemoveAdsCard(offer: RemoveAdsOffer, onBuy: () -> Unit, onDismiss: () -> Unit) {
     // Повороты экрана и возвраты на вкладку не считаются новыми показами.
     var reported by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!reported) Telemetry.event("remove_ads_offer_shown", mapOf("placement" to "card")); reported = true }
+    LaunchedEffect(Unit) { if (!reported) Telemetry.event("remove_ads_offer_shown", offerParams("card", offer)); reported = true }
     val scheme = MaterialTheme.colorScheme
-    OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = scheme.secondaryContainer)) {
+    val sale = offer.sale
+    OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = if (sale != null) scheme.tertiaryContainer else scheme.secondaryContainer)) {
+        val onContainer = if (sale != null) scheme.onTertiaryContainer else scheme.onSecondaryContainer
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.offer_title), style = MaterialTheme.typography.titleMedium, color = scheme.onSecondaryContainer)
-            Text(stringResource(R.string.offer_text), style = MaterialTheme.typography.bodyMedium, color = scheme.onSecondaryContainer)
-            Button(onBuy, Modifier.fillMaxWidth()) { Text(price?.let { stringResource(R.string.remove_ads_for, it) } ?: stringResource(R.string.menu_remove_ads)) }
+            Text(sale?.let { saleTitle(it) } ?: stringResource(R.string.offer_title), style = MaterialTheme.typography.titleMedium, color = onContainer)
+            Text(sale?.let { saleText(it, offer.formattedPrice) } ?: stringResource(R.string.offer_text), style = MaterialTheme.typography.bodyMedium, color = onContainer)
+            Button(onBuy, Modifier.fillMaxWidth()) { Text(removeAdsLabel(offer)) }
             TextButton(onDismiss, Modifier.align(Alignment.End)) { Text(stringResource(R.string.not_now)) }
         }
     }
@@ -715,15 +766,16 @@ private fun RemoveAdsCard(price: String?, onBuy: () -> Unit, onDismiss: () -> Un
 
 /** Сразу после закрытой рекламы повод заплатить очевиден; не чаще раза в неделю (см. [AdPacing]). */
 @Composable
-private fun AfterAdOfferDialog(price: String?, onBuy: () -> Unit, onDismiss: () -> Unit) {
+private fun AfterAdOfferDialog(offer: RemoveAdsOffer, onBuy: () -> Unit, onDismiss: () -> Unit) {
     var reported by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!reported) Telemetry.event("remove_ads_offer_shown", mapOf("placement" to "after_ad")); reported = true }
+    LaunchedEffect(Unit) { if (!reported) Telemetry.event("remove_ads_offer_shown", offerParams("after_ad", offer)); reported = true }
     TrackOverlay()
+    val sale = offer.sale
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.after_ad_title)) },
-        text = { Text(stringResource(R.string.after_ad_text)) },
-        confirmButton = { Button(onBuy) { Text(price?.let { stringResource(R.string.remove_ads_for, it) } ?: stringResource(R.string.menu_remove_ads)) } },
+        title = { Text(sale?.let { saleTitle(it) } ?: stringResource(R.string.after_ad_title)) },
+        text = { Text(sale?.let { saleText(it, offer.formattedPrice) } ?: stringResource(R.string.after_ad_text)) },
+        confirmButton = { Button(onBuy) { Text(removeAdsLabel(offer)) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.not_now)) } },
     )
 }
@@ -750,7 +802,10 @@ private fun AboutDialog(adFree: Boolean, offer: RemoveAdsOffer, restore: Restore
                 when {
                     adFree -> Text(stringResource(R.string.ads_removed_thanks), color = Green)
                     offer.pending -> Text(stringResource(R.string.purchase_pending), color = Orange)
-                    else -> Button(onBuy, Modifier.fillMaxWidth()) { Text(offer.formattedPrice?.let { stringResource(R.string.remove_ads_for, it) } ?: stringResource(R.string.menu_remove_ads)) }
+                    else -> {
+                        offer.sale?.let { Text(saleTitle(it) + "\n" + saleText(it, offer.formattedPrice), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
+                        Button(onBuy, Modifier.fillMaxWidth()) { Text(removeAdsLabel(offer)) }
+                    }
                 }
                 if (!adFree) TextButton(onRestore, enabled = restore != RestoreResult.CHECKING) { Text(stringResource(R.string.restore_purchase)) }
                 // Ответ на «Восстановить»: без него нажатие выглядело бы так, будто ничего не произошло.
