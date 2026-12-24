@@ -1,0 +1,1 @@
+Die Kindersicherung sperrt jetzt das gesamte Internet: Mit mancher Firmware konnten bisherige Profile aktiv sein, ohne etwas zu sperren. Nachtzeiten wie 22:00–07:00 werden als ein Zeitraum eingestellt. Mehrere Geräte auf einmal sperren oder entsperren und nur gesperrte anzeigen. Die App meldet, wenn der Router eine Änderung nicht übernommen hat.

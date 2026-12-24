@@ -63,7 +63,7 @@ class UiLogicTest {
         assertEquals(ProfileError.TOO_MANY_DEVICES, validateProfile("a", 33, 1, "09:00", "10:00"))
         assertEquals(ProfileError.NO_DAYS, validateProfile("a", 1, 0, "09:00", "10:00"))
         assertEquals(ProfileError.BAD_TIME, validateProfile("a", 1, 1, "x", "10:00"))
-        assertEquals(ProfileError.START_NOT_BEFORE_END, validateProfile("a", 1, 1, "10:00", "10:00"))
+        assertEquals(ProfileError.SAME_START_END, validateProfile("a", 1, 1, "10:00", "10:00"))
         assertNull(validateProfile("a", 1, 1, "9:00", "10:00"))     // сравнение по минутам, а не строк
         assertNull(validateProfile("a", 32, 7, "00:00", "24:00"))
     }
@@ -156,13 +156,43 @@ class UiLogicTest {
         assertEquals(Ago.Days(1), lastSeenAgo(now - 86400, now))
     }
 
+    @Test fun overnightIsTwoIntervals() {
+        assertEquals("00:00-07:00,22:00-24:00", profileTimeRange("22:00", "7:00"))
+        val saved = listOf("00:00-07:00", "22:00-24:00")
+        assertEquals("22:00" to "07:00", profileInterval(saved))
+        assertEquals("порядок и 23:59 от роутера", "22:00" to "07:00", profileInterval(listOf("22:00-23:59", "0:00-7:00")))
+        assertEquals(listOf("22:00-07:00"), shownTimes(saved))
+        assertEquals("не все дни — видны обе части", saved, shownTimes(saved, listOf("Mon", "Tue")))
+        // Два обычных интервала и целые сутки — не ночь.
+        val two = listOf("09:00-12:00", "14:00-17:00")
+        assertFalse(isOvernight(two))
+        assertEquals(two, shownTimes(two))
+        assertEquals("09:00" to "12:00", profileInterval(two))
+        assertFalse(isOvernight(listOf("00:00-24:00")))
+        assertFalse("интервалы перекрываются", isOvernight(listOf("00:00-23:00", "22:00-24:00")))
+        assertNull(profileInterval(emptyList()))
+        assertNull(profileInterval(listOf("мусор")))
+        // Сохранение без изменений и с новым временем.
+        assertEquals("00:00-07:00,22:00-24:00", timeRangesToSave(saved, profileTimeRange("22:00", "07:00")!!))
+        assertEquals("08:00-09:00", timeRangesToSave(saved, "08:00-09:00"))
+    }
+
+    @Test fun ineffectiveProfileDependsOnFirmware() {
+        val empty = profile(1, true).copy(scope = ProfileScope.NOTHING)
+        assertTrue(mayNotBlock(empty, "V5.50(ABPM.7.3)V1"))
+        assertTrue("прошивка неизвестна", mayNotBlock(empty, "V5.13(ABYL.0)"))
+        assertFalse("с 8.0 расписание блокирует само", mayNotBlock(empty, "V5.50(ABPM.8.0)C0"))
+        assertFalse(mayNotBlock(empty, "V5.50(ABPM.10.1)C0"))
+        listOf(ProfileScope.ALL, ProfileScope.PARTIAL, ProfileScope.ALLOW_ONLY).forEach { assertFalse(mayNotBlock(empty.copy(scope = it), "V5.50(ABPM.7.3)V1")) }
+    }
+
     @Test fun rangeUntilMidnight() {
         assertNull("конец 00:00 — до полуночи", validateProfile("n", 1, 1, "22:00", "00:00"))
         assertEquals("22:00-24:00", profileTimeRange("22:00", "0:00"))
         assertEquals("09:00-17:00", profileTimeRange("9:00", "17:00"))
         assertNull(profileTimeRange("25:00", "17:00"))
         assertNull("00:00–00:00 — весь день", validateProfile("n", 1, 1, "00:00", "00:00"))
-        assertEquals(ProfileError.START_NOT_BEFORE_END, validateProfile("n", 1, 1, "10:00", "09:00"))
+        assertNull("ночь через полночь", validateProfile("n", 1, 1, "22:00", "07:00"))
     }
 
     @Test fun multipleRangesKeptOnlyWhenFirstUnchanged() {

@@ -77,6 +77,8 @@ final class AppModel: ObservableObject {
     @Published var editEnd = "23:59"
     @Published var editEnabled = true
     @Published var editOriginalTimes: [String] = []
+    @Published var editScope = ProfileScope.nothing
+    @Published var editBlockAll = true
     @Published var editManualMac = ""
     @Published var editError: String?
     @Published var editSaving = false
@@ -368,9 +370,13 @@ final class AppModel: ObservableObject {
         editorIndex = nil
         editName = ""
         editMacs = []
-        editDays = []
-        editStart = "00:00"
-        editEnd = "23:59"
+        // Ночь, каждый день: самый частый случай.
+        editDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        editStart = "22:00"
+        editEnd = "07:00"
+        editOriginalTimes = []
+        editScope = .nothing
+        editBlockAll = true
         editEnabled = true
         editError = nil
         editorOpen = true
@@ -385,9 +391,12 @@ final class AppModel: ObservableObject {
         for m in wanted where !editMacs.contains(m) { editMacs.insert(m) }
         editDays = Set(p.days)
         editOriginalTimes = p.times
-        let range = (p.times.first ?? "00:00-23:59").split(separator: "-").map(String.init)
-        editStart = range.first.flatMap(normalizeTime) ?? "00:00"
-        editEnd = (range.count > 1 ? normalizeTime(range[1]) : nil) ?? "23:59"
+        let range = profileInterval(p.times) ?? ("00:00", "24:00")
+        editStart = range.start
+        editEnd = range.end
+        // Профиль с фильтром из веб-интерфейса мог быть задуман частичным: полный запрет в нём включает только пользователь.
+        editScope = p.scope
+        editBlockAll = p.scope == .all || p.scope == .nothing
         editEnabled = p.enabled
         editError = nil
         editorOpen = true
@@ -416,21 +425,18 @@ final class AppModel: ObservableObject {
         if editMacs.count > 32 { editError = "Не больше 32 устройств."; return }
         if days.isEmpty { editError = "Выберите хотя бы один день."; return }
         // Время сравнивается числами (минуты), а не строками, и дополняется ведущими нулями.
-        guard let start = normalizeTime(editStart), let end = normalizeTime(editEnd),
-              let sm = minutesOfTime(start), let em = minutesOfTime(end) else {
-            editError = "Время в формате ЧЧ:ММ."; return
-        }
-        guard sm < em else { editError = "Начало должно быть раньше конца. Ночной интервал задайте двумя профилями."; return }
-        let single = "\(start)-\(end)"
-        // Если у профиля было несколько интервалов и первый не менялся — сохраняем все, иначе один.
-        let timeRangeList = (editOriginalTimes.count > 1 && editOriginalTimes.first == single) ? editOriginalTimes.joined(separator: ",") : single
+        guard normalizeTime(editStart) != nil, normalizeTime(editEnd) != nil else { editError = "Время в формате ЧЧ:ММ."; return }
+        guard let single = profileTimeRange(editStart, editEnd) else { editError = "Начало и конец должны отличаться."; return }
+        // Если у профиля было несколько интервалов и показанный не менялся — сохраняем все, иначе один.
+        let shown = profileInterval(editOriginalTimes).flatMap { profileTimeRange($0.start, $0.end) }
+        let timeRangeList = (editOriginalTimes.count > 1 && shown == single) ? editOriginalTimes.joined(separator: ",") : single
         editSaving = true
         defer { editSaving = false }
         do {
             // Создание не повторяем автоматически: при 504 профиль мог уже создаться, и повтор сделал бы дубль.
-            let (index, macs, enabled) = (editorIndex, Array(editMacs), editEnabled)
+            let (index, macs, enabled, blockAll) = (editorIndex, Array(editMacs), editEnabled, editBlockAll)
             try await recovering(client, retry: index != nil) {
-                try await client.saveProfile(index: index, name: name, macs: macs, days: days, timeRangeList: timeRangeList, enabled: enabled)
+                try await client.saveProfile(index: index, name: name, macs: macs, days: days, timeRangeList: timeRangeList, enabled: enabled, blockAll: blockAll)
             }
         } catch {
             if sessionLost(error) { return }

@@ -71,19 +71,26 @@ class RouterViewModelTest {
         override fun setParentalEnabled(on: Boolean) = demo.setParentalEnabled(on)
         override fun setProfileEnabled(index: Int, on: Boolean) {
             writeGate?.await(5, java.util.concurrent.TimeUnit.SECONDS)
-            demo.setProfileEnabled(index, on)
+            if (!ignoreWrites) demo.setProfileEnabled(index, on)
         }
-        override fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean) {
+        override fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean, blockAll: Boolean) {
             saveError?.let { throw it }
-            demo.saveProfile(index, name, macs, days, timeRangeList, enabled)
+            demo.saveProfile(index, name, macs, days, timeRangeList, enabled, blockAll)
         }
+        override fun blockAllInProfile(index: Int) { if (!ignoreWrites) demo.blockAllInProfile(index) }
+        /** Роутер отвечает «успех», но ничего не меняет. */
+        @Volatile var ignoreWrites = false
         override fun deleteProfile(index: Int) = demo.deleteProfile(index)
         @Volatile var blockError: RouterException? = null
+        @Volatile var blockGate: java.util.concurrent.CountDownLatch? = null
+        val blockWrites = AtomicInteger()
         /** Запись проходит, а чтение после неё — нет (таймаут ответа). */
         @Volatile var failReadAfterBlock = false
         override fun setInternetBlocked(mac: String, blocked: Boolean) {
+            blockGate?.await(5, java.util.concurrent.TimeUnit.SECONDS)
             blockError?.let { throw it }
-            demo.setInternetBlocked(mac, blocked)
+            blockWrites.incrementAndGet()
+            if (!ignoreWrites) demo.setInternetBlocked(mac, blocked)
             if (failReadAfterBlock) snapshotError = RouterException.Unreachable
         }
         override fun routing(onProgress: (done: Int) -> Unit): Routing {
@@ -215,6 +222,65 @@ class RouterViewModelTest {
         waitFor("запись завершена") { phone.mac !in it.blockingDevices }
         assertTrue("принятая блокировка не откатывается из-за сбоя чтения", vm.state.value.devices.first { it.mac == phone.mac }.blocked)
         assertTrue("это не ошибка записи", phone.mac !in vm.state.value.blockErrors)
+    }
+
+    @Test fun groupBlockChangesEveryDevice() {
+        signIn()
+        val macs = vm.state.value.snapshot!!.devices.filter { !it.blocked }.map { it.mac }
+        assertTrue(macs.size > 2)
+        onMain { vm.setInternetBlocked(macs, true) }
+        waitFor("все заблокированы") { s -> s.blockingDevices.isEmpty() && s.snapshot!!.devices.filter { it.mac in macs }.all { it.blocked } }
+        assertEquals(0, vm.state.value.blockingLeft)
+        assertEquals(macs.size, router.blockWrites.get())
+    }
+
+    @Test fun groupBlockStopsOnRequest() {
+        signIn()
+        val macs = vm.state.value.snapshot!!.devices.filter { !it.blocked }.map { it.mac }
+        val gate = java.util.concurrent.CountDownLatch(1)
+        router.blockGate = gate
+        onMain { vm.setInternetBlocked(macs, true) }
+        waitFor("счётчик виден") { it.blockingLeft == macs.size }
+        onMain { vm.stopBlocking() }
+        gate.countDown()
+        waitFor("группа остановлена") { it.blockingLeft == 0 && it.blockingDevices.isEmpty() }
+        assertEquals("дописано только начатое устройство", 1, router.blockWrites.get())
+        assertEquals("отметки остальных вернулись", listOf(macs.first()), vm.state.value.devices.filter { it.mac in macs && it.blocked }.map { it.mac })
+        assertNull("остановка — не ошибка", vm.state.value.banner)
+    }
+
+    @Test fun groupBlockStopsWhenRouterDisappears() {
+        signIn()
+        val macs = vm.state.value.snapshot!!.devices.filter { !it.blocked }.map { it.mac }
+        router.blockError = RouterException.Unreachable
+        onMain { vm.setInternetBlocked(macs, true) }
+        waitFor("ошибка у каждого устройства") { it.blockingDevices.isEmpty() && it.blockErrors.keys.containsAll(macs) }
+        assertTrue(vm.state.value.devices.none { it.mac in macs && it.blocked })
+    }
+
+    @Test fun ignoredWritesAreReported() {
+        signIn()
+        router.ignoreWrites = true
+        val message = routerErrorText(app.resources, RouterException.NotApplied)
+        val phone = vm.state.value.devices.first { it.name == "Phone" }
+        onMain { vm.setInternetBlocked(phone.mac, true) }
+        waitFor("сказано, что роутер не применил блокировку") { it.blockErrors[phone.mac] == message && !it.devices.first { d -> d.mac == phone.mac }.blocked }
+        onMain { vm.load(Section.PARENTAL) }
+        waitFor("профили") { it.parental != null }
+        onMain { vm.edit { it.copy(banner = null) } }
+        val p = vm.state.value.parental!!.profiles.first()
+        onMain { vm.setProfileEnabled(p.index, !p.enabled) }
+        waitFor("переключатель вернулся, причина показана") { it.banner == message && it.parental!!.profiles.first().enabled == p.enabled }
+    }
+
+    @Test fun ineffectiveProfileIsFixed() {
+        signIn()
+        onMain { vm.saveProfile(null, "Old", listOf("02:00:5E:10:00:03"), listOf("Mon"), "20:00-24:00", true, blockAll = false) }
+        waitFor("профиль без запретов") { it.parental?.profiles?.lastOrNull()?.let { p -> p.name == "Old" && p.scope == ProfileScope.NOTHING } == true }
+        val index = vm.state.value.parental!!.profiles.last().index
+        onMain { vm.blockAllInProfile(index) }
+        waitFor("теперь запрещает всё") { index !in it.writingParental && it.parental!!.profiles.last().scope == ProfileScope.ALL }
+        assertNull(vm.state.value.banner)
     }
 
     @Test fun sectionErrorOffersRetry() {

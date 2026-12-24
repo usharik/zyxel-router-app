@@ -162,7 +162,7 @@
     <string name="err_profile_too_many_devices">Vifaa visizidi %1$d.</string>
     <string name="err_profile_no_days">Chagua angalau siku moja.</string>
     <string name="err_profile_bad_time">Andika saa kwa mtindo wa HH:MM.</string>
-    <string name="err_profile_start_end">Mwanzo lazima uwe kabla ya mwisho. Kwa kipindi cha usiku kucha, tumia wasifu mbili.</string>
+    <string name="err_profile_start_end">Mwanzo na mwisho lazima vitofautiane.</string>
     <string name="err_profile_bad_mac">Andika MAC kwa mtindo wa AA:BB:CC:DD:EE:FF.</string>
     <string name="enter_digits">Weka tarakimu</string>
     <string name="show_dial">Onyesha uso wa saa</string>
@@ -197,7 +197,7 @@
     <string name="log_all">Yote</string>
     <string name="log_empty">Hakuna maingizo</string>
     <string name="err_bad_address">Weka anwani ya IP ya ndani ya ruta, kwa mfano 192.168.1.1.</string>
-    <string name="err_invalid_credentials">Jina la mtumiaji au nenosiri si sahihi.</string>
+    <string name="err_invalid_credentials">Jina la mtumiaji au nenosiri si sahihi. Tumia nenosiri la ruta yenyewe, si la Wi-Fi; mara nyingi limeandikwa kwenye lebo ya ruta.</string>
     <string name="err_locked">Ruta imezuia kuingia kwa muda. Subiri sek %1$d.</string>
     <string name="err_session_expired">Kipindi kimeisha. Ingia tena.</string>
     <string name="err_session_refreshed">Kipindi kimesasishwa. Rudia kitendo.</string>
@@ -380,4 +380,18 @@
     <string name="request_support">Omba ruta hii iongezwe</string>
     <string name="request_support_sent">Asante! Ombi lako limetumwa: tutajaribu kuongeza muundo huu.</string>
     <string name="wifi_security_open">Bila nenosiri</string>
+    <string name="profile_ineffective">Huenda wasifu huu usizime intaneti: hauna orodha ya vitu vya kuzuia.</string>
+    <string name="profile_block_all">Zuia intaneti yote</string>
+    <string name="profile_allow_only">Huruhusu huduma zilizochaguliwa kwenye mipangilio ya ruta pekee</string>
+    <string name="profile_overnight">Siku zilizochaguliwa intaneti huzimwa: %1$s</string>
+    <string name="profile_private_mac">Kifaa kimoja ulichochagua kinatumia anwani ya faragha. Anwani ikibadilika, wasifu hautatumika tena kwake.</string>
+    <string name="parental_off_hint">Udhibiti wa wazazi umezimwa, kwa hiyo wasifu hautumiki.</string>
+    <string name="err_not_applied">Ruta imekubali badiliko lakini haijalitekeleza.</string>
+    <string name="select_devices">Chagua</string>
+    <string name="select_all">Chagua vyote</string>
+    <string name="selected_count">Vilivyochaguliwa: %1$d</string>
+    <string name="filter_blocked">Vilivyozuiwa: %1$d</string>
+    <string name="block_many_text">Vifaa hivi vitabaki kwenye mtandao wa nyumbani lakini havitafikia intaneti hadi utakapoviruhusu.</string>
+    <string name="blocking_left">Inatekeleza mabadiliko, vifaa vilivyobaki: %1$d</string>
+    <string name="stop">Simamisha</string>
 </resources>

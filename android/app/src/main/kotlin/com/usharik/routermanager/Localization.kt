@@ -32,6 +32,7 @@ fun routerErrorText(res: Resources, e: Throwable): String = when (e) {
     is RouterException.NoData -> res.getString(R.string.err_no_data, e.oid, e.status)
     is RouterException.WriteRejected -> res.getString(R.string.err_write_rejected, e.oid, e.status)
     is RouterException.ProfileNotFound -> res.getString(R.string.err_profile_not_found)
+    is RouterException.NotApplied -> res.getString(R.string.err_not_applied)
     is RouterException.DeviceNotFound -> res.getString(R.string.err_device_not_found)
     is RouterException.DeleteRejected -> res.getString(R.string.err_delete_rejected, e.status)
     is RouterException.LogUnavailable -> res.getString(R.string.err_log_unavailable, e.status)
@@ -94,7 +95,7 @@ internal fun profileErrorText(e: ProfileError): String = when (e) {
     ProfileError.TOO_MANY_DEVICES -> stringResource(R.string.err_profile_too_many_devices, MAX_PROFILE_DEVICES)
     ProfileError.NO_DAYS -> stringResource(R.string.err_profile_no_days)
     ProfileError.BAD_TIME -> stringResource(R.string.err_profile_bad_time)
-    ProfileError.START_NOT_BEFORE_END -> stringResource(R.string.err_profile_start_end)
+    ProfileError.SAME_START_END -> stringResource(R.string.err_profile_start_end)
     ProfileError.BAD_MAC -> stringResource(R.string.err_profile_bad_mac)
 }
 

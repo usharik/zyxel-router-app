@@ -47,6 +47,8 @@ class DialogsTest {
     }
 
     private fun string(id: Int, vararg args: Any) = app.getString(id, *args)
+    /** Дробное число так, как его пишет приложение на языке устройства: «6.3» или «6,3». */
+    private fun decimal(v: Double) = String.format(java.util.Locale.forLanguageTag(string(R.string.locale_tag)), "%.1f", v)
 
     @Test fun wifiShareShowsQrAndCleansUp() {
         val network = vm.state.value.snapshot!!.wifi.first()
@@ -80,7 +82,6 @@ class DialogsTest {
         }
         rule.onNode(hasSetTextAction() and hasText(string(R.string.field_name))).performTextInput("Homework")
         rule.onNode(hasSetTextAction() and hasText(string(R.string.field_manual_mac))).performTextInput(" aabb.ccdd.eeff ")
-        rule.onNodeWithText(dayLabel("Mon", java.util.Locale.forLanguageTag(string(R.string.locale_tag)))).performClick()
         rule.onNodeWithText(string(R.string.save)).performClick()
         // Запись идёт в фоновом потоке; окно закрывается, когда ViewModel сообщит об успехе.
         rule.waitUntil(10_000) { !open }
@@ -88,7 +89,29 @@ class DialogsTest {
         rule.waitUntil(5_000) { vm.state.value.parental?.profiles?.any { it.name == "Homework" } == true }
         val saved = vm.state.value.parental!!.profiles.first { it.name == "Homework" }
         assertEquals(listOf("AA-BB-CC-DD-EE-FF"), saved.macs)
-        assertEquals("новый профиль — весь день, до 24:00", listOf("00:00-24:00"), saved.times)
+        assertEquals("новый профиль — ночь", listOf("00:00-07:00", "22:00-24:00"), saved.times)
+        assertEquals("каждый день", DayCodes, saved.days)
+        assertEquals("и отключает весь интернет", ProfileScope.ALL, saved.scope)
+    }
+
+    /** Групповая блокировка целиком: выбрать, подтвердить, отфильтровать, снять. */
+    @Test fun severalDevicesAreBlockedAtOnce() {
+        rule.setContent {
+            val s by vm.state.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalUiActivity provides ui) { MaterialTheme { Devices(s, vm) } }
+        }
+        val total = vm.state.value.snapshot!!.devices.size
+        val before = vm.state.value.devices.count { it.blocked }
+        rule.onNodeWithText(string(R.string.select_devices)).performClick()
+        rule.onNodeWithText(string(R.string.block_internet)).assertIsNotEnabled()
+        rule.onNodeWithText(string(R.string.select_all)).performClick()
+        rule.onNodeWithText(string(R.string.selected_count, total)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.block_internet)).performClick()
+        rule.onNodeWithText(string(R.string.block_many_text)).assertIsDisplayed()
+        assertEquals("до подтверждения ничего не меняется", before, vm.state.value.devices.count { it.blocked })
+        rule.onNodeWithText(string(R.string.block)).performClick()
+        rule.waitUntil(15_000) { vm.state.value.blockingDevices.isEmpty() && vm.state.value.snapshot!!.devices.all { it.blocked } }
+        rule.onNodeWithText(string(R.string.filter_blocked, total)).assertIsDisplayed()
     }
 
     @Test fun badManualMacBlocksSaving() {
@@ -157,7 +180,7 @@ class DialogsTest {
         rule.onNodeWithText(string(R.string.drop_cause_none)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.drop_line_held)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.duration_dhm, 14, 3, 15)).assertExists()
-        rule.onNodeWithText(string(R.string.value_pair_db, "6.3", "7.5")).assertExists()
+        rule.onNodeWithText(string(R.string.value_pair_db, decimal(6.3), decimal(7.5))).assertExists()
         rule.onNodeWithText(string(R.string.value_pair, "45", "0")).assertExists()
         rule.onNodeWithText("5").assertExists()
         rule.onNodeWithText(d.lines.single()).assertExists()

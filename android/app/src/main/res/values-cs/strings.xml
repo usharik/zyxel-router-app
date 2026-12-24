@@ -162,7 +162,7 @@
     <string name="err_profile_too_many_devices">Nejvýše %1$d zařízení.</string>
     <string name="err_profile_no_days">Vyberte alespoň jeden den.</string>
     <string name="err_profile_bad_time">Čas ve formátu HH:MM.</string>
-    <string name="err_profile_start_end">Začátek musí být před koncem. Noční interval nastavte dvěma profily.</string>
+    <string name="err_profile_start_end">Začátek a konec se musí lišit.</string>
     <string name="err_profile_bad_mac">MAC ve formátu AA:BB:CC:DD:EE:FF.</string>
     <string name="enter_digits">Zadat číslicemi</string>
     <string name="show_dial">Zobrazit ciferník</string>
@@ -197,7 +197,7 @@
     <string name="log_all">Vše</string>
     <string name="log_empty">Žádné záznamy</string>
     <string name="err_bad_address">Zadejte místní IP adresu routeru, například 192.168.1.1.</string>
-    <string name="err_invalid_credentials">Nesprávné uživatelské jméno nebo heslo.</string>
+    <string name="err_invalid_credentials">Nesprávné uživatelské jméno nebo heslo. Zadejte heslo k samotnému routeru, ne k Wi-Fi; často je na štítku routeru.</string>
     <string name="err_locked">Router dočasně zablokoval přihlášení. Počkejte %1$d s.</string>
     <string name="err_session_expired">Relace vypršela. Přihlaste se znovu.</string>
     <string name="err_session_refreshed">Relace byla obnovena. Zopakujte akci.</string>
@@ -392,4 +392,18 @@
     <string name="request_support">Požádat o podporu tohoto routeru</string>
     <string name="request_support_sent">Děkujeme! Žádost byla odeslána: pokusíme se tento model přidat.</string>
     <string name="wifi_security_open">Bez hesla</string>
+    <string name="profile_ineffective">Tento profil nemusí internet vypínat: není v něm uvedeno, co má blokovat.</string>
+    <string name="profile_block_all">Blokovat celý internet</string>
+    <string name="profile_allow_only">Povoluje jen služby vybrané v nastavení routeru</string>
+    <string name="profile_overnight">Ve vybrané dny je internet vypnutý: %1$s</string>
+    <string name="profile_private_mac">Vybrané zařízení používá soukromou adresu. Pokud se adresa změní, profil na něj přestane platit.</string>
+    <string name="parental_off_hint">Rodičovská kontrola je vypnutá, proto profily neplatí.</string>
+    <string name="err_not_applied">Router změnu přijal, ale nepoužil ji.</string>
+    <string name="select_devices">Vybrat</string>
+    <string name="select_all">Vybrat vše</string>
+    <string name="selected_count">Vybráno: %1$d</string>
+    <string name="filter_blocked">Blokovaná: %1$d</string>
+    <string name="block_many_text">Tato zařízení zůstanou v domácí síti, ale do internetu se nedostanou, dokud blokování nezrušíte.</string>
+    <string name="blocking_left">Provádím změny, zbývá zařízení: %1$d</string>
+    <string name="stop">Zastavit</string>
 </resources>

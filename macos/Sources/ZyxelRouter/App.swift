@@ -470,14 +470,22 @@ struct ParentalView: View {
                         }
                     }
                     Section {
+                        if !pc.enabled && pc.profiles.contains(where: \.enabled) {
+                            Text("Родительский контроль выключен, поэтому профили не действуют.").font(.caption).foregroundStyle(.orange)
+                        }
                         if pc.profiles.isEmpty { Text("Профилей пока нет.").foregroundStyle(.secondary) }
                         ForEach(pc.profiles) { p in
                             HStack {
                                 Toggle(isOn: Binding(get: { p.enabled }, set: { v in Task { await model.setProfileEnabled(index: p.index, on: v) } })) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(p.name.isEmpty ? "Профиль \(p.index)" : p.name)
-                                        Text("\(p.macs.count) устройств · \(ruDaysLine(p.days)) · \(p.times.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary)
-                                        if p.blocksSites || p.blocksServices {
+                                        Text("Устройств: \(p.macs.count) · \(ruDaysLine(p.days)) · \(p.times.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary)
+                                        if mayNotBlock(p, firmware: model.snapshot?.firmware ?? "") {
+                                            Text("Может не отключать интернет: не указано, что запрещать. Откройте профиль и сохраните его заново.").font(.caption).foregroundStyle(.red)
+                                        }
+                                        if p.scope == .allowOnly {
+                                            Text("Разрешает только сервисы, выбранные в настройках роутера").font(.caption).foregroundStyle(.orange)
+                                        } else if p.scope == .partial {
                                             Text("Ограничивает: " + [p.blocksSites ? "сайты" : nil, p.blocksServices ? "сервисы" : nil].compactMap { $0 }.joined(separator: ", ")).font(.caption).foregroundStyle(.orange)
                                         }
                                     }
@@ -528,7 +536,7 @@ struct ProfileEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(model.displayDevices) { d in
-                        deviceToggle(d.mac, "\(d.name) · \(d.mac)" + (d.online ? "" : " · не в сети"), online: d.online)
+                        deviceToggle(d.mac, (d.name == d.mac ? d.mac : "\(d.name) · \(d.mac)") + (d.online ? "" : " · не в сети"), online: d.online)
                     }
                     ForEach(model.editOfflineMacs, id: \.self) { mac in
                         deviceToggle(mac, "\(mac) · не в сети", online: false)
@@ -562,8 +570,12 @@ struct ProfileEditor: View {
                 TextField("до", text: $model.editEnd).textFieldStyle(.roundedBorder).frame(width: 70)
                 Toggle("Включён", isOn: $model.editEnabled)
             }
-            if model.editOriginalTimes.count > 1 {
-                Text("У профиля несколько интервалов; сохранение оставит только первый.").font(.caption).foregroundStyle(.orange)
+            if let ranges = profileTimeRange(model.editStart, model.editEnd), ranges.contains(",") {
+                Text("В выбранные дни интернет отключён: " + ranges.replacingOccurrences(of: ",", with: ", ")).font(.caption).foregroundStyle(.secondary)
+            }
+            if model.editScope == .partial { Toggle("Запретить весь интернет", isOn: $model.editBlockAll) }
+            if model.editOriginalTimes.count > 1 && !isOvernight(model.editOriginalTimes) {
+                Text("У профиля несколько интервалов; если изменить время, останется только один.").font(.caption).foregroundStyle(.orange)
             }
             if let e = model.editError { Text(e).foregroundStyle(.red).font(.callout) }
 

@@ -39,8 +39,10 @@ interface RouterApi {
     fun parentalControl(): ParentalControl
     fun setParentalEnabled(on: Boolean)
     fun setProfileEnabled(index: Int, on: Boolean)
-    /** Создаёт (index == null) или изменяет профиль. */
-    fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean)
+    /** Создаёт (index == null) или изменяет профиль; [blockAll] — запретить весь интернет, а не только выбранные сервисы и сайты. */
+    fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean, blockAll: Boolean = true)
+    /** Добавляет в профиль запрет всех портов, не меняя остального. */
+    fun blockAllInProfile(index: Int)
     fun deleteProfile(index: Int)
     /** Блокирует или разрешает устройству доступ в интернет (флаг роутера «Internet Blocking»); [mac] — как в снимке. */
     fun setInternetBlocked(mac: String, blocked: Boolean)
@@ -101,7 +103,7 @@ class DemoRouter(private val now: () -> Long = System::currentTimeMillis) : Rout
     override fun setProfileEnabled(index: Int, on: Boolean) { profile(index).put("pcpEnable", on) }
 
     @Synchronized
-    override fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean) {
+    override fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean, blockAll: Boolean) {
         val obj = if (index != null) profile(index) else JSONObject().also {
             val next = (1 until parental.length()).maxOfOrNull { i -> parental.getJSONObject(i).optInt("Index") }?.plus(1) ?: 1
             it.put("Index", next).put("URLFilter", "").put("NetworkServiceList", "")
@@ -109,7 +111,11 @@ class DemoRouter(private val now: () -> Long = System::currentTimeMillis) : Rout
         }
         obj.put("pcpName", name).put("pcpEnable", enabled).put("MACAddressList", macs.joinToString(","))
             .put("Days", days.joinToString(",")).put("TimeRangeList", timeRangeList)
+        applyBlockAll(obj, blockAll)
     }
+
+    @Synchronized
+    override fun blockAllInProfile(index: Int) { applyBlockAll(profile(index), true) }
 
     @Synchronized
     override fun deleteProfile(index: Int) {
@@ -205,8 +211,8 @@ private val DEMO_HOSTS = """
 private val DEMO_PARENTAL = """
 [
   { "PrentalCtlEnable": true, "MaxLenPrentalCtlPrf": 12 },
-  { "Index": 1, "pcpEnable": true, "pcpName": "Kids — school nights", "MACAddressList": "02:00:5E:10:00:03", "Days": "Mon,Tue,Wed,Thu,Sun", "TimeRangeList": "21:30-24:00", "NetworkServiceList": "", "URLFilter": "" },
-  { "Index": 2, "pcpEnable": false, "pcpName": "TV at night", "MACAddressList": "04:6F:00:3A:10:04", "Days": "Mon,Tue,Wed,Thu,Fri,Sat,Sun", "TimeRangeList": "00:00-07:00", "NetworkServiceList": "", "URLFilter": "" }
+  { "Index": 1, "pcpEnable": true, "pcpName": "Kids — school nights", "MACAddressList": "02:00:5E:10:00:03", "Days": "Mon,Tue,Wed,Thu,Sun", "TimeRangeList": "00:00-07:00,21:30-24:00", "NetworkServiceList": "1[ALL@BOTH#1:65535", "URLFilter": "" },
+  { "Index": 2, "pcpEnable": false, "pcpName": "TV at night", "MACAddressList": "04:6F:00:3A:10:04", "Days": "Mon,Tue,Wed,Thu,Fri,Sat,Sun", "TimeRangeList": "00:00-07:00", "NetworkServiceList": "1[ALL@BOTH#1:65535", "URLFilter": "" }
 ]
 """
 

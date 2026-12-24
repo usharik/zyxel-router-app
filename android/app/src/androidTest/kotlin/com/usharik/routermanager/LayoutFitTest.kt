@@ -116,6 +116,16 @@ class LayoutFitTest(private val widthDp: Int, private val fontScale: Float, priv
         assertTrue("метка потеряна", rule.onNodeWithText(res.getString(R.string.label_blocked)).getBoundsInRoot().let { it.right <= parent.right && it.right - it.left > 0.dp })
     }
 
+    @Test fun selectionActionsStayOnScreen() {
+        show { SelectionBar(188, canBlock = true, canUnblock = true, onAll = {}, onBlock = {}, onUnblock = {}) }
+        val parent = rule.onNodeWithTag("parent").getBoundsInRoot()
+        listOf(res.getString(R.string.selected_count, 188), res.getString(R.string.select_all), res.getString(R.string.block_internet), res.getString(R.string.unblock_internet)).forEach {
+            val b = rule.onNodeWithText(it).getBoundsInRoot()
+            assertTrue("«$it» за правым краем", b.right <= parent.right + 1.dp)
+            assertTrue("«$it» без ширины", b.right - b.left > 0.dp)
+        }
+    }
+
     @Test fun timeButtonsAreNotClipped() {
         show { TimeRangeButtons("00:00", "23:59", {}, {}) }
         val half = widthPx("parent") / 2
