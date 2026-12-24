@@ -64,6 +64,23 @@ eq(pc.profiles.first?.days ?? [], ["Mon", "Tue", "Fri"], "дни профиля"
 eq(pc.profiles.first?.macs ?? [], ["14-33-75-00-00-03"], "MAC профиля (дефисы)")
 check(pc.profiles.first?.blocksSites ?? false, "профиль блокирует сайты")
 eq(parseParental([]).profiles.count, 0, "пустой родительский контроль")
+func scope(_ item: [String: Any]) -> ProfileScope? { parseParental([["PrentalCtlEnable": true], item]).profiles.first?.scope }
+check(scope(["ServicePolicy": "Block", "NetworkServiceList": "", "URLFilter": ""]) == .nothing, "профиль без запретов")
+check(scope(["ServicePolicy": "Block", "NetworkServiceList": allServices]) == .all, "запрет всех портов")
+check(scope(["ServicePolicy": "Block", "NetworkServiceList": "1[HTTP@TCP#80:80"]) == .partial, "только выбранные сервисы")
+check(scope(["ServicePolicy": "Allow", "NetworkServiceList": "1[HTTP@TCP#80:80"]) == .allowOnly, "режим «только разрешённые»")
+check(scope(["ServicePolicy": "Block"]) == .all, "нет поля сервисов — ничего не утверждаем")
+eq(servicesWithBlockAll("1[HTTP@TCP#80:80", true), allServices + "/1[HTTP@TCP#80:80", "запрет добавлен к списку")
+eq(servicesWithBlockAll(allServices + "/1[HTTP@TCP#80:80", false), "1[HTTP@TCP#80:80", "запрет убран из списка")
+check(!blocksAllServices("1[X@TCP#1:65535"), "закрыт только TCP")
+if let empty = parseParental([[:], ["NetworkServiceList": ""]]).profiles.first {
+    check(mayNotBlock(empty, firmware: "V5.50(ABPM.7.3)V1") && !mayNotBlock(empty, firmware: "V5.50(ABPM.8.0)C0") && !mayNotBlock(empty, firmware: "V5.50(ABPM.10.1)C0"), "предупреждение зависит от прошивки")
+}
+eq(profileTimeRange("22:00", "7:00") ?? "", "00:00-07:00,22:00-24:00", "ночь — два интервала")
+eq(profileTimeRange("9:00", "00:00") ?? "", "09:00-24:00", "до полуночи")
+check(profileTimeRange("10:00", "10:00") == nil, "начало равно концу")
+check(profileInterval(["22:00-23:59", "00:00-07:00"]).map { $0 == ("22:00", "07:00") } ?? false, "ночь собрана обратно")
+check(isOvernight(["00:00-07:00", "22:00-24:00"]) && !isOvernight(["09:00-12:00", "14:00-17:00"]), "ночь отличается от двух интервалов")
 
 // MARK: маршруты, уникальные id
 let r = parseRouting(

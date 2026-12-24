@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -905,11 +906,17 @@ private fun deviceIcon(d: RouterDevice): ImageVector = when (d.type) {
 private fun deviceKey(d: RouterDevice) = d.mac.ifEmpty { d.name + d.ip }
 
 @Composable
-private fun Devices(state: UiState, vm: RouterViewModel) {
+internal fun Devices(state: UiState, vm: RouterViewModel) {
     val s = state.snapshot ?: return
     var query by rememberSaveable { mutableStateOf("") }
     var onlineOnly by rememberSaveable { mutableStateOf(false) }   // по умолчанию показываем и офлайн
+    var blockedOnly by rememberSaveable { mutableStateOf(false) }
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // Выбор нескольких устройств: блокировать десятки по одному через карточку — минуты работы.
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    val chosen = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { emptyList<String>().toMutableStateList() }
+    var confirmMany by rememberSaveable { mutableStateOf(false) }
+    val ownIps = remember { ownAddresses() }
     // Первое открытие списка за вход — спрашиваем устройства о них самих; повтор — по кнопке.
     LaunchedEffect(Unit) { vm.discoverDevices(auto = true) }
     // Имя и тип дополняем тем, что устройство сообщило о себе и что известно о производителе по MAC.
@@ -917,16 +924,37 @@ private fun Devices(state: UiState, vm: RouterViewModel) {
         val id = state.identities[d.mac]
         d.copy(name = displayName(d, id), type = refinedType(d, id, state.vendors[d.mac]))
     }   // повторяющийся ключ уронил бы LazyColumn
+    // Флаг блокировки роутер принимает только для устройств из своего ответа, не для запомненных приложением.
+    val liveMacs = s.devices.map { it.mac }.filter { it.isNotEmpty() }.toSet()
+    val blockedCount = all.count { it.blocked }
+    LaunchedEffect(blockedCount == 0) { if (blockedCount == 0) blockedOnly = false }
+    BackHandler(selecting) { selecting = false; chosen.clear() }
     val devices = all.filter { d ->
         val id = state.identities[d.mac]
         val text = listOfNotNull(d.name, d.ip, d.mac, state.vendors[d.mac], id?.hostName, id?.model, id?.manufacturer)
-        (!onlineOnly || d.online) && (query.isEmpty() || text.any { it.contains(query, ignoreCase = true) })
+        (!onlineOnly || d.online) && (!blockedOnly || blockedCount == 0 || d.blocked) && (!selecting || d.mac in liveMacs) && (query.isEmpty() || text.any { it.contains(query, ignoreCase = true) })
     }
     val (online, offline) = devices.partition { it.online }
     Column(Modifier.fillMaxSize()) {
         SearchField(query, { query = it }, stringResource(R.string.search_devices), Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
-        SwitchRow(stringResource(R.string.online_only), onlineOnly, Modifier.padding(horizontal = 16.dp)) { onlineOnly = it }
-        DiscoveryRow(state.discovery, vm::discoverDevices)
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            FilterChip(onlineOnly, { onlineOnly = !onlineOnly }, { Text(stringResource(R.string.online_only)) })
+            if (blockedCount > 0) FilterChip(blockedOnly, { blockedOnly = !blockedOnly }, { Text(stringResource(R.string.filter_blocked, blockedCount)) })
+            if (liveMacs.isNotEmpty()) FilterChip(selecting, { selecting = !selecting; chosen.clear() }, { Text(stringResource(R.string.select_devices)) }, enabled = state.blockingLeft == 0, leadingIcon = { Icon(Icons.Default.Checklist, null, Modifier.size(18.dp)) })
+        }
+        if (state.blockingLeft > 0) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text(stringResource(R.string.blocking_left, state.blockingLeft), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
+            TextButton(vm::stopBlocking) { Text(stringResource(R.string.stop)) }
+        }
+        else if (selecting) SelectionBar(
+            chosen.size, canBlock = all.any { it.mac in chosen && !it.blocked }, canUnblock = all.any { it.mac in chosen && it.blocked },
+            // «Выбрать все» — из показанных сейчас, кроме самого этого телефона: себя блокируют только намеренно.
+            onAll = { devices.filter { it.ip !in ownIps && it.mac !in chosen }.forEach { chosen.add(it.mac) } },
+            onBlock = { confirmMany = true },
+            onUnblock = { vm.setInternetBlocked(all.filter { it.mac in chosen && it.blocked }.map { it.mac }, false); selecting = false; chosen.clear() },
+        )
+        else DiscoveryRow(state.discovery, vm::discoverDevices)
         if (devices.isEmpty()) {
             Text(
                 if (all.isEmpty()) stringResource(R.string.no_devices) else stringResource(R.string.nothing_found),
@@ -943,7 +971,11 @@ private fun Devices(state: UiState, vm: RouterViewModel) {
                     Text(stringResource(R.string.group_header, title, list.size), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 items(list, key = ::deviceKey) { d ->
-                    Box(Modifier.clickable { selectedKey = deviceKey(d) }) {
+                    val checked = d.mac in chosen
+                    val row = if (selecting) Modifier.toggleable(checked, role = Role.Checkbox) { if (it) chosen.add(d.mac) else chosen.remove(d.mac) }
+                        else Modifier.clickable { selectedKey = deviceKey(d) }
+                    Row(row, verticalAlignment = Alignment.CenterVertically) {
+                        if (selecting) Checkbox(checked, null, Modifier.padding(start = 16.dp))
                         ListRow(
                             deviceIcon(d), d.online, d.name, d.guest,
                             listOfNotNull(
@@ -962,7 +994,28 @@ private fun Devices(state: UiState, vm: RouterViewModel) {
             group(offlineTitle, offline)
         }
     }
-    val liveMacs = s.devices.map { it.mac }.toSet()
+    if (confirmMany) {
+        val targets = all.filter { it.mac in chosen && !it.blocked && it.mac in liveMacs }
+        TrackOverlay()
+        AlertDialog(
+            onDismissRequest = { confirmMany = false },
+            icon = { Icon(Icons.Default.Block, null) },
+            title = { Text(stringResource(R.string.block_internet), style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.block_many_text))
+                    Spacer(Modifier.height(8.dp))
+                    Text(targets.joinToString("\n") { it.name }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton({ vm.setInternetBlocked(targets.map { it.mac }, true); confirmMany = false; selecting = false; chosen.clear() }, enabled = targets.isNotEmpty()) {
+                    Text(stringResource(R.string.block), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton({ confirmMany = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     all.firstOrNull { deviceKey(it) == selectedKey }?.let { d ->
         // Пока устройство есть в ответе роутера, «забыть» бессмысленно: следующий опрос вернёт его в историю.
         DeviceDetailsDialog(
@@ -975,6 +1028,22 @@ private fun Devices(state: UiState, vm: RouterViewModel) {
         ) { selectedKey = null }
     }
 }
+
+/** Сколько выбрано и что с этим сделать. FlowRow: на узком экране и при крупном шрифте кнопки переносятся. */
+@Composable
+internal fun SelectionBar(count: Int, canBlock: Boolean, canUnblock: Boolean, onAll: () -> Unit, onBlock: () -> Unit, onUnblock: () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.selected_count, count), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+        TextButton(onAll) { Text(stringResource(R.string.select_all)) }
+        FilledTonalButton(onBlock, enabled = canBlock) { Text(stringResource(R.string.block_internet)) }
+        OutlinedButton(onUnblock, enabled = canUnblock) { Text(stringResource(R.string.unblock_internet)) }
+    }
+}
+
+/** Адреса самого телефона, чтобы «Выбрать все» его не захватило. */
+private fun ownAddresses(): Set<String> = runCatching {
+    java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }.mapNotNull { it.hostAddress }.toSet()
+}.getOrDefault(emptySet())
 
 /** Строка опроса сети над списком: что происходит и кнопка повтора. */
 @Composable
@@ -1195,6 +1264,7 @@ private fun ParentalScreen(s: UiState, vm: RouterViewModel) {
     var editorIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var deletingIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    val firmware = s.snapshot?.firmware.orEmpty()
     if (pc == null) return SectionPlaceholder(s.sectionErrors[Section.PARENTAL], stringResource(R.string.loading_parental)) { vm.load(Section.PARENTAL) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -1222,6 +1292,10 @@ private fun ParentalScreen(s: UiState, vm: RouterViewModel) {
                 TextButton({ creating = true }, enabled = canAddProfile(pc)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.add)) }
             }
         }
+        // Включённый профиль при выключенном общем переключателе выглядит работающим, но роутер его не применяет.
+        if (!pc.enabled && pc.profiles.any { it.enabled }) item {
+            Text(stringResource(R.string.parental_off_hint), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = Orange)
+        }
         if (pc.profiles.isEmpty()) item { SectionHint(stringResource(R.string.no_profiles)) }
         if (!canAddProfile(pc)) item { SectionHint(stringResource(R.string.profile_limit)) }
         // Ключ с позицией: прошивка без Index (у всех 0) или с повтором не уронит список.
@@ -1239,10 +1313,12 @@ private fun ParentalScreen(s: UiState, vm: RouterViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "${pluralStringResource(R.plurals.devices_count, p.macs.size, p.macs.size)} · ${daysText(p.days, currentLocale())} · ${p.times.joinToString(", ") { ltr(it) }}",
+                                "${pluralStringResource(R.plurals.devices_count, p.macs.size, p.macs.size)} · ${daysText(p.days, currentLocale())} · ${shownTimes(p.times, p.days).joinToString(", ") { ltr(it) }}",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (p.blocksSites || p.blocksServices) {
+                            if (p.scope == ProfileScope.ALLOW_ONLY) {
+                                Text(stringResource(R.string.profile_allow_only), style = MaterialTheme.typography.bodySmall, color = Orange)
+                            } else if (p.scope == ProfileScope.PARTIAL) {
                                 Text(
                                     stringResource(R.string.restricts, listOfNotNull(if (p.blocksSites) stringResource(R.string.sites) else null, if (p.blocksServices) stringResource(R.string.services) else null).joinToString(", ")),
                                     style = MaterialTheme.typography.bodySmall, color = Orange,
@@ -1253,13 +1329,19 @@ private fun ParentalScreen(s: UiState, vm: RouterViewModel) {
                         IconButton({ editorIndex = p.index }, enabled = !busy) { Icon(Icons.Default.Edit, stringResource(R.string.edit_named, title)) }
                         IconButton({ deletingIndex = p.index }, enabled = !busy) { Icon(Icons.Default.Delete, stringResource(R.string.delete_named, title), tint = MaterialTheme.colorScheme.error) }
                     }
+                    if (mayNotBlock(p, firmware)) {
+                        Text(stringResource(R.string.profile_ineffective), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        FilledTonalButton({ vm.blockAllInProfile(p.index) }, Modifier.padding(vertical = 4.dp), enabled = p.index !in s.deletingProfiles && p.index !in s.writingParental) {
+                            Text(stringResource(R.string.profile_block_all))
+                        }
+                    }
                 }
             }
         }
     }
     val editor = pc.profiles.firstOrNull { it.index == editorIndex }
     if (creating || editor != null) {
-        ProfileEditorDialog(editor, s.devices.filter { it.mac.isNotEmpty() }, s.saveState, vm) { creating = false; editorIndex = null }
+        ProfileEditorDialog(editor, s.devices.filter { it.mac.isNotEmpty() }.map { it.copy(name = displayName(it, s.identities[it.mac])) }, s.saveState, vm) { creating = false; editorIndex = null }
     }
     pc.profiles.firstOrNull { it.index == deletingIndex }?.let { p ->
         TrackOverlay()
@@ -1340,12 +1422,15 @@ internal fun ProfileEditorDialog(existing: ParentalProfile?, devices: List<Route
     val initialMacs = existing?.macs?.map { it.replace("-", ":") } ?: emptyList()
     // listSaver — чтобы выбор устройств и дней переживал поворот экрана.
     val macs = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { initialMacs.toMutableStateList() }
-    val days = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { (existing?.days ?: emptyList()).toMutableStateList() }
+    val days = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { (existing?.days ?: DayCodes).toMutableStateList() }
     val originalTimes = existing?.times ?: emptyList()
-    // Новый профиль — на весь день; конец 24:00 показывается как «до 24:00», в выборе времени это 00:00.
-    val range = (originalTimes.firstOrNull() ?: "00:00-24:00").split("-")
-    var start by rememberSaveable { mutableStateOf(normalizeTime(range.getOrElse(0) { "00:00" }) ?: "00:00") }
-    var end by rememberSaveable { mutableStateOf(normalizeTime(range.getOrElse(1) { "24:00" }) ?: "24:00") }
+    // Новый профиль — ночь, каждый день: самый частый случай. Конец 24:00 показывается как «до 24:00», в выборе времени это 00:00.
+    val range = if (existing == null) "22:00" to "07:00" else profileInterval(originalTimes) ?: ("00:00" to "24:00")
+    var start by rememberSaveable { mutableStateOf(range.first) }
+    var end by rememberSaveable { mutableStateOf(range.second) }
+    // Профиль с фильтром из веб-интерфейса мог быть задуман частичным: полный запрет в нём включает только пользователь.
+    val hasFilter = existing != null && (existing.blocksSites || existing.scope == ProfileScope.PARTIAL)
+    var blockAll by rememberSaveable { mutableStateOf(!hasFilter || existing.scope == ProfileScope.ALL) }
     var enabled by rememberSaveable { mutableStateOf(existing?.enabled ?: true) }
     // Ошибка проверки формы — кодом (текст на языке пользователя строится при показе), ошибка роутера — готовым текстом.
     var formError by rememberSaveable { mutableStateOf<ProfileError?>(null) }
@@ -1409,8 +1494,24 @@ internal fun ProfileEditorDialog(existing: ParentalProfile?, devices: List<Route
                     DaySelector(days) { code -> if (code in days) days.remove(code) else days.add(code) }
                     Spacer(Modifier.height(8.dp))
                     TimeRangeButtons(start, if (end == "00:00") "24:00" else end, { picking = "start" }, { picking = "end" })
+                    // Что именно запомнит роутер: ночь делится полуночью, и обе части относятся к выбранным дням.
+                    profileTimeRange(start, end)?.takeIf { it.contains(',') }?.let { ranges ->
+                        Text(
+                            stringResource(R.string.profile_overnight, ranges.split(",").joinToString(", ") { ltr(it) }), Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (hasFilter && existing.scope != ProfileScope.ALLOW_ONLY) {
+                        SwitchRow(stringResource(R.string.profile_block_all), blockAll, Modifier.padding(top = 4.dp)) { blockAll = it }
+                    }
+                    if (existing?.scope == ProfileScope.ALLOW_ONLY) {
+                        Text(stringResource(R.string.profile_allow_only), Modifier.padding(top = 4.dp), color = Orange, style = MaterialTheme.typography.bodySmall)
+                    }
                     SwitchRow(stringResource(R.string.profile_enabled), enabled, Modifier.padding(top = 4.dp)) { enabled = it }
-                    if (originalTimes.size > 1) {
+                    if (macs.any(::isPrivateMac)) {
+                        Text(stringResource(R.string.profile_private_mac), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (originalTimes.size > 1 && !isOvernight(originalTimes)) {
                         Text(stringResource(R.string.multi_interval_warning), color = Orange, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -1431,7 +1532,7 @@ internal fun ProfileEditorDialog(existing: ParentalProfile?, devices: List<Route
                 formError = validateProfile(name, macs.size, orderedDays.size, start, end)
                 val single = profileTimeRange(start, end)
                 if (formError == null && single != null) {
-                    vm.saveProfile(existing?.index, name.trim(), macs.toList(), orderedDays, timeRangesToSave(originalTimes, single), enabled)
+                    vm.saveProfile(existing?.index, name.trim(), macs.toList(), orderedDays, timeRangesToSave(originalTimes, single), enabled, blockAll)
                 }
             }) {
                 if (saving) {

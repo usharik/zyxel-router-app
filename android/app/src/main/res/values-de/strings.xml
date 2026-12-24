@@ -162,7 +162,7 @@
     <string name="err_profile_too_many_devices">Höchstens %1$d Geräte.</string>
     <string name="err_profile_no_days">Wählen Sie mindestens einen Tag aus.</string>
     <string name="err_profile_bad_time">Zeitformat HH:MM.</string>
-    <string name="err_profile_start_end">Der Beginn muss vor dem Ende liegen. Einen Zeitraum über Mitternacht legen Sie mit zwei Profilen an.</string>
+    <string name="err_profile_start_end">Beginn und Ende müssen verschieden sein.</string>
     <string name="err_profile_bad_mac">MAC-Format AA:BB:CC:DD:EE:FF.</string>
     <string name="enter_digits">Ziffern eingeben</string>
     <string name="show_dial">Zifferblatt anzeigen</string>
@@ -197,7 +197,7 @@
     <string name="log_all">Alle</string>
     <string name="log_empty">Keine Einträge</string>
     <string name="err_bad_address">Geben Sie die lokale IP-Adresse des Routers ein, z. B. 192.168.1.1.</string>
-    <string name="err_invalid_credentials">Falscher Benutzername oder falsches Passwort.</string>
+    <string name="err_invalid_credentials">Falscher Benutzername oder falsches Passwort. Gemeint ist das Passwort des Routers, nicht das WLAN-Passwort; oft steht es auf dem Aufkleber des Routers.</string>
     <string name="err_locked">Der Router hat die Anmeldung vorübergehend gesperrt. Warten Sie %1$d s.</string>
     <string name="err_session_expired">Sitzung abgelaufen. Melden Sie sich erneut an.</string>
     <string name="err_session_refreshed">Die Sitzung wurde erneuert. Wiederholen Sie die Aktion.</string>
@@ -380,4 +380,18 @@
     <string name="request_support">Unterstützung für diesen Router anfragen</string>
     <string name="request_support_sent">Danke! Ihre Anfrage wurde gesendet: Wir versuchen, dieses Modell hinzuzufügen.</string>
     <string name="wifi_security_open">Ohne Passwort</string>
+    <string name="profile_ineffective">Dieses Profil schaltet das Internet möglicherweise nicht ab: Es enthält keine Angabe, was gesperrt werden soll.</string>
+    <string name="profile_block_all">Gesamtes Internet sperren</string>
+    <string name="profile_allow_only">Erlaubt nur die in den Router-Einstellungen gewählten Dienste</string>
+    <string name="profile_overnight">An den gewählten Tagen ist das Internet gesperrt: %1$s</string>
+    <string name="profile_private_mac">Ein gewähltes Gerät verwendet eine private Adresse. Ändert sie sich, gilt das Profil nicht mehr für dieses Gerät.</string>
+    <string name="parental_off_hint">Die Kindersicherung ist aus, daher gelten die Profile nicht.</string>
+    <string name="err_not_applied">Der Router hat die Änderung angenommen, aber nicht übernommen.</string>
+    <string name="select_devices">Auswählen</string>
+    <string name="select_all">Alle auswählen</string>
+    <string name="selected_count">Ausgewählt: %1$d</string>
+    <string name="filter_blocked">Gesperrt: %1$d</string>
+    <string name="block_many_text">Diese Geräte bleiben im Heimnetz, erreichen aber das Internet nicht, bis Sie die Sperre aufheben.</string>
+    <string name="blocking_left">Änderungen werden übernommen, verbleibende Geräte: %1$d</string>
+    <string name="stop">Stoppen</string>
 </resources>

@@ -162,7 +162,7 @@
     <string name="err_profile_too_many_devices">No more than %1$d devices.</string>
     <string name="err_profile_no_days">Select at least one day.</string>
     <string name="err_profile_bad_time">Time format is HH:MM.</string>
-    <string name="err_profile_start_end">Start must be before end. Set an overnight range with two profiles.</string>
+    <string name="err_profile_start_end">Start and end must be different.</string>
     <string name="err_profile_bad_mac">MAC format is AA:BB:CC:DD:EE:FF.</string>
     <string name="enter_digits">Enter digits</string>
     <string name="show_dial">Show dial</string>
@@ -197,7 +197,7 @@
     <string name="log_all">All</string>
     <string name="log_empty">No entries</string>
     <string name="err_bad_address">Enter the router\'s local IP address, for example 192.168.1.1.</string>
-    <string name="err_invalid_credentials">Wrong user name or password.</string>
+    <string name="err_invalid_credentials">Wrong user name or password. This is the password of the router itself, not of the Wi-Fi network; it is often printed on the router’s label.</string>
     <string name="err_locked">The router has temporarily blocked sign-in. Wait %1$d s.</string>
     <string name="err_session_expired">Session expired. Sign in again.</string>
     <string name="err_session_refreshed">The session was renewed. Repeat the action.</string>
@@ -380,4 +380,18 @@
     <string name="request_support">Ask to support this router</string>
     <string name="request_support_sent">Thank you! Your request has been sent: we’ll try to add this model.</string>
     <string name="wifi_security_open">No password</string>
+    <string name="profile_ineffective">This profile may not turn the internet off: it has no list of what to block.</string>
+    <string name="profile_block_all">Block all internet</string>
+    <string name="profile_allow_only">Allows only the services selected in the router settings</string>
+    <string name="profile_overnight">On the selected days the internet is off at %1$s</string>
+    <string name="profile_private_mac">A selected device uses a private address. If the address changes, the profile no longer applies to it.</string>
+    <string name="parental_off_hint">Parental control is off, so the profiles are not applied.</string>
+    <string name="err_not_applied">The router accepted the change but did not apply it.</string>
+    <string name="select_devices">Select</string>
+    <string name="select_all">Select all</string>
+    <string name="selected_count">Selected: %1$d</string>
+    <string name="filter_blocked">Blocked: %1$d</string>
+    <string name="block_many_text">These devices stay on your home network but can’t reach the internet until you unblock them.</string>
+    <string name="blocking_left">Applying changes, devices left: %1$d</string>
+    <string name="stop">Stop</string>
 </resources>

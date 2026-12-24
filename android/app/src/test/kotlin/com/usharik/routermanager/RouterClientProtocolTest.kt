@@ -136,6 +136,11 @@ class RouterClientProtocolTest {
         val created = c.parentalControl().profiles.last()
         assertEquals("Homework", created.name)
         assertEquals(listOf("Mon", "Tue"), created.days)
+        assertEquals("новый профиль отключает весь интернет", ProfileScope.ALL, created.scope)
+        c.saveProfile(created.index, "Homework", listOf("AA:BB:CC:DD:EE:FF"), listOf("Mon"), "16:00-18:00", true, blockAll = false)
+        assertEquals(ProfileScope.NOTHING, c.parentalControl().profiles.last().scope)
+        c.blockAllInProfile(created.index)
+        assertEquals(ProfileScope.ALL, c.parentalControl().profiles.last().scope)
         c.deleteProfile(created.index)
         assertTrue(c.parentalControl().profiles.none { it.name == "Homework" })
     }

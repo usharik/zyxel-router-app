@@ -39,7 +39,7 @@ internal fun bannerAfterPoll(text: String?, current: String?, rebootNotice: Bool
 
 internal fun formatTime(hour: Int, minute: Int): String = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
 
-enum class ProfileError { NO_NAME, NO_DEVICES, TOO_MANY_DEVICES, NO_DAYS, BAD_TIME, START_NOT_BEFORE_END, BAD_MAC }
+enum class ProfileError { NO_NAME, NO_DEVICES, TOO_MANY_DEVICES, NO_DAYS, BAD_TIME, SAME_START_END, BAD_MAC }
 
 /** Ошибка формы профиля или null, если всё верно. */
 internal fun validateProfile(name: String, macCount: Int, dayCount: Int, start: String, end: String): ProfileError? {
@@ -51,7 +51,7 @@ internal fun validateProfile(name: String, macCount: Int, dayCount: Int, start: 
         macCount > MAX_PROFILE_DEVICES -> ProfileError.TOO_MANY_DEVICES
         dayCount == 0 -> ProfileError.NO_DAYS
         startMin == null || endMin == null -> ProfileError.BAD_TIME
-        startMin >= endMin -> ProfileError.START_NOT_BEFORE_END
+        startMin == endMin -> ProfileError.SAME_START_END
         else -> null
     }
 }
@@ -61,19 +61,52 @@ const val MAX_PROFILE_DEVICES = 32
 /** Конец интервала «00:00» значит «до полуночи»: роутер ждёт для этого 24:00. */
 internal fun endOfDay(end: String): String = if (normalizeTime(end) == "00:00") "24:00" else end
 
-/** Интервал профиля для роутера: ЧЧ:ММ-ЧЧ:ММ, конец 00:00 превращается в 24:00. Null, если время неверное. */
+/**
+ * Интервал профиля для роутера: ЧЧ:ММ-ЧЧ:ММ, конец 00:00 превращается в 24:00. Null, если время неверное.
+ * Через полночь (22:00–07:00) роутер не умеет, поэтому это два интервала тех же дней: «00:00-07:00,22:00-24:00».
+ */
 internal fun profileTimeRange(start: String, end: String): String? {
     val s = normalizeTime(start) ?: return null
     val e = normalizeTime(endOfDay(end)) ?: return null
-    return "$s-$e"
+    return if (minutesOfTime(s)!! > minutesOfTime(e)!!) "00:00-$e,$s-24:00" else "$s-$e"
 }
 
+/** Начало и конец, которые показывает редактор: ночь, записанная двумя интервалами, снова становится одним «22:00–07:00». */
+internal fun profileInterval(times: List<String>): Pair<String, String>? {
+    val ranges = times.map { r -> r.split("-").takeIf { it.size == 2 }?.let { (a, b) -> (normalizeTime(a) ?: return null) to (normalizeTime(b) ?: return null) } ?: return null }
+    if (ranges.size == 2) {
+        val (morning, evening) = ranges.sortedBy { minutesOfTime(it.first) }
+        // Роутер хранит конец суток как 23:59.
+        if (morning.first == "00:00" && evening.second in setOf("24:00", "23:59") && minutesOfTime(morning.second)!! < minutesOfTime(evening.first)!!) {
+            return evening.first to morning.second
+        }
+    }
+    return ranges.firstOrNull()
+}
+
+/** Два интервала, которые вместе — одна ночь через полночь. */
+internal fun isOvernight(times: List<String>): Boolean =
+    times.size == 2 && profileInterval(times)?.let { (s, e) -> minutesOfTime(s)!! > minutesOfTime(e)!! } == true
+
+/** Интервалы для карточки. Ночь — одним «22:00-07:00», только если дни все: иначе неясно, чьё утро запрещено, и видны обе части. */
+internal fun shownTimes(times: List<String>, days: List<String> = DayCodes): List<String> =
+    if (days.toSet().containsAll(DayCodes) && isOvernight(times)) listOf(profileInterval(times)!!.let { (s, e) -> "$s-$e" }) else times
+
 /**
- * Интервалы при сохранении профиля. Если у профиля их было несколько и первый пользователь не менял, сохраняются
+ * Профиль включён, но интернет, скорее всего, не отключает: запрещать в нём нечего. С версии 8.0 линейки ABPM
+ * расписание блокирует само (проверено по коду прошивок 7.3 и 8.0); про остальные прошивки это неизвестно.
+ */
+internal fun mayNotBlock(p: ParentalProfile, firmware: String): Boolean =
+    p.scope == ProfileScope.NOTHING && (ABPM_MAJOR.find(firmware)?.groupValues?.get(1)?.toIntOrNull() ?: 0) < 8
+
+private val ABPM_MAJOR = Regex("""ABPM\.?(\d+)""")
+
+/**
+ * Интервалы при сохранении профиля. Если у профиля их было несколько и показанный пользователь не менял, сохраняются
  * все; иначе — один новый. Сравнение по нормализованному виду: роутер может вернуть «9:00-17:00».
  */
 internal fun timeRangesToSave(original: List<String>, edited: String): String {
-    val first = original.firstOrNull()?.split("-")?.let { if (it.size == 2) profileTimeRange(it[0], it[1]) else null }
+    val first = profileInterval(original)?.let { (s, e) -> profileTimeRange(s, e) }
     return if (original.size > 1 && first == edited) {
         original.map { r -> r.split("-").let { if (it.size == 2) profileTimeRange(it[0], it[1]) ?: r else r } }.joinToString(",")
     } else edited
@@ -93,6 +126,11 @@ internal fun canAddProfile(pc: ParentalControl): Boolean = pc.maxProfiles <= 0 |
 
 internal fun ParentalControl.withProfileEnabled(index: Int, on: Boolean): ParentalControl =
     copy(profiles = profiles.map { if (it.index == index) it.copy(enabled = on) else it })
+
+internal fun ParentalControl.withProfileScope(index: Int, scope: ProfileScope): ParentalControl =
+    copy(profiles = profiles.map { if (it.index == index) it.copy(scope = scope) else it })
+
+internal fun ParentalControl.profile(index: Int): ParentalProfile? = profiles.firstOrNull { it.index == index }
 
 /**
  * Выполняет действие с записью, восстанавливая сессию при устаревшем CSRF-токене: чтение токена не требует,

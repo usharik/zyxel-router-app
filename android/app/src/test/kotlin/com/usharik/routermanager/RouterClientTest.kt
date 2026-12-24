@@ -147,6 +147,27 @@ class RouterClientTest {
         assertTrue(pc.profiles[0].blocksSites)
     }
 
+    @Test fun profileScopeAndBlockAll() {
+        fun scope(vararg p: Pair<String, Any?>) = parseParental(listOf(obj("PrentalCtlEnable" to true), obj("Index" to 1, *p))).profiles.single().scope
+        assertEquals(ProfileScope.NOTHING, scope("ServicePolicy" to "Block", "URLFilter" to "", "NetworkServiceList" to ""))
+        assertEquals(ProfileScope.ALL, scope("ServicePolicy" to "Block", "NetworkServiceList" to ALL_SERVICES))
+        assertEquals(ProfileScope.PARTIAL, scope("ServicePolicy" to "Block", "NetworkServiceList" to "1[HTTP@TCP#80:80"))
+        assertEquals(ProfileScope.PARTIAL, scope("ServicePolicy" to "Block", "URLFilter" to "example.com", "NetworkServiceList" to ""))
+        assertEquals(ProfileScope.ALLOW_ONLY, scope("ServicePolicy" to "Allow", "NetworkServiceList" to "1[HTTP@TCP#80:80"))
+        assertEquals("поля нет — ничего не утверждаем", ProfileScope.ALL, scope("ServicePolicy" to "Block"))
+
+        assertFalse("закрыт только TCP", blocksAllServices("1[X@TCP#1:65535"))
+        assertTrue(blocksAllServices("1[X@TCP#1:65535/1[Y@UDP#1:65535"))
+        val http = "1[HTTP@TCP#80:80"
+        assertEquals("$ALL_SERVICES/$http", servicesWithBlockAll(http, true))
+        assertEquals(http, servicesWithBlockAll("$ALL_SERVICES/$http", false))
+        assertEquals(ALL_SERVICES, servicesWithBlockAll("", true))
+        assertEquals("", servicesWithBlockAll("", false))
+        val allow = obj("ServicePolicy" to "Allow", "NetworkServiceList" to http)
+        assertEquals("список разрешённого не меняется", http, applyBlockAll(allow, true).getString("NetworkServiceList"))
+        assertFalse(applyBlockAll(obj("ServicePolicy" to "Block"), true).has("NetworkServiceList"))
+    }
+
     @Test fun routingDistinctAndUniqueIds() {
         val r = parseRouting(
             listOf(obj("Index" to 0, "Enable" to true, "Name" to "office", "ipver" to "IPv4", "DestIPAddress" to "10.0.0.0", "DestSubnetMask" to "255.255.255.0", "GatewayIPAddress" to "192.168.1.2")),

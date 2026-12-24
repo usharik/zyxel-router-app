@@ -54,6 +54,8 @@ sealed class RouterException(message: String) : Exception(message) {
     class NoData(val oid: String, val status: Int) : RouterException("No data for $oid (HTTP $status)")
     class WriteRejected(val oid: String, val status: Int) : RouterException("Write to $oid rejected (HTTP $status)")
     object ProfileNotFound : RouterException("Profile not found")
+    /** Роутер ответил «успех», но при перечитывании настройка осталась прежней. */
+    object NotApplied : RouterException("The router did not apply the change")
     /** Устройства уже нет в списке роутера: блокировать нечего. */
     object DeviceNotFound : RouterException("Device not found")
     class DeleteRejected(val status: Int) : RouterException("Profile delete rejected (HTTP $status)")
@@ -318,9 +320,25 @@ fun formatBytes(bytes: Long, units: List<String> = listOf("B", "KB", "MB", "GB",
 }
 /** [index] — место сети в WiFiInfo роутера, по нему пароль запрашивается заново только для «Поделиться». */
 data class WifiNetwork(val ssid: String, val band: WifiBand, val enabled: Boolean, val channel: String, val security: String, val guest: Boolean, val index: Int = 0)
+/**
+ * Что профиль запрещает в своё время. На прошивке 7.3 расписание само ничего не блокирует: запрещены только
+ * перечисленные сервисы и сайты, и профиль без них ([NOTHING]) включён, но интернет работает (README, «Родительский контроль»).
+ */
+enum class ProfileScope {
+    /** Весь TCP и UDP — интернет отключается. */
+    ALL,
+    /** Только выбранные в веб-интерфейсе сервисы или сайты. */
+    PARTIAL,
+    /** Список запретов пуст. */
+    NOTHING,
+    /** Режим «Allow»: разрешены только выбранные сервисы. Приложение такой список не меняет. */
+    ALLOW_ONLY,
+}
+
 data class ParentalProfile(
     val index: Int, val name: String, val enabled: Boolean, val macs: List<String>,
     val days: List<String>, val times: List<String>, val blocksSites: Boolean, val blocksServices: Boolean,
+    val scope: ProfileScope = ProfileScope.ALL,
 )
 
 data class ParentalControl(val enabled: Boolean, val maxProfiles: Int, val profiles: List<ParentalProfile>)
@@ -392,6 +410,42 @@ private fun typeName(v: Any?) = when (v) {
     else -> "null"
 }
 
+/** «Сервис» на все порты TCP и UDP в формате веб-интерфейса: `1[имя@протокол#от:до`. С ним профиль отключает интернет. */
+internal const val ALL_SERVICES = "1[ALL@BOTH#1:65535"
+
+private fun fullPortProtocols(entry: String): Set<String> =
+    entry.substringAfter('[', "").split("@").drop(1).filter { it.substringAfter('#') == "1:65535" }
+        .flatMap { if (it.startsWith("BOTH#")) listOf("TCP", "UDP") else listOf(it.substringBefore('#')) }.toSet()
+
+/** Закрывает ли список сервисов и TCP, и UDP целиком. */
+internal fun blocksAllServices(services: String): Boolean =
+    services.split("/").flatMap(::fullPortProtocols).containsAll(listOf("TCP", "UDP"))
+
+/** Список сервисов с запретом всех портов или без него; остальные записи пользователя не меняются. */
+internal fun servicesWithBlockAll(services: String, blockAll: Boolean): String {
+    if (blocksAllServices(services) == blockAll) return services
+    val entries = services.split("/").filter { it.isNotBlank() }
+    return (if (blockAll) listOf(ALL_SERVICES) + entries else entries.filter { fullPortProtocols(it).isEmpty() }).joinToString("/")
+}
+
+/** Меняет запрет всех портов в объекте профиля. Режим «Allow» и прошивки без поля сервисов не трогаем. */
+internal fun applyBlockAll(obj: JSONObject, blockAll: Boolean): JSONObject {
+    // Строка — как прислал роутер, без раскодирования: чужие записи должны вернуться без изменений.
+    if (obj.opt("ServicePolicy") == "Allow" || !obj.has("NetworkServiceList")) return obj
+    return obj.put("NetworkServiceList", servicesWithBlockAll(obj.opt("NetworkServiceList") as? String ?: "", blockAll))
+}
+
+private fun profileScope(item: JSONObject): ProfileScope {
+    val services = str(item.opt("NetworkServiceList"))
+    return when {
+        str(item.opt("ServicePolicy")) == "Allow" -> ProfileScope.ALLOW_ONLY
+        // Поля нет — прошивка устроена иначе, и утверждать, что профиль не работает, нельзя.
+        !item.has("NetworkServiceList") || blocksAllServices(services) -> ProfileScope.ALL
+        services.isNotEmpty() || str(item.opt("URLFilter")).isNotEmpty() -> ProfileScope.PARTIAL
+        else -> ProfileScope.NOTHING
+    }
+}
+
 internal fun parseParental(objects: List<JSONObject>): ParentalControl {
     val head = objects.firstOrNull() ?: return ParentalControl(false, 0, emptyList())
     val profiles = objects.drop(1).map { item ->
@@ -401,6 +455,7 @@ internal fun parseParental(objects: List<JSONObject>): ParentalControl {
             str(item.opt("Days")).split(",").filter { it.isNotBlank() },
             str(item.opt("TimeRangeList")).split(",").filter { it.isNotBlank() },
             str(item.opt("URLFilter")).isNotEmpty(), str(item.opt("NetworkServiceList")).isNotEmpty(),
+            profileScope(item),
         )
     }
     return ParentalControl(bool(head.opt("PrentalCtlEnable")), long(head.opt("MaxLenPrentalCtlPrf")).toInt(), profiles)
@@ -784,24 +839,31 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
 
     /** Создаёт (index == null) или изменяет профиль. MAC с двоеточиями, дни кодами Mon..Sun,
      *  timeRangeList — готовая строка интервалов. При изменении читается текущий объект и правятся
-     *  только эти поля, чтобы не стереть фильтры сайтов и сервисов из веб-интерфейса. */
-    override fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean) {
+     *  только эти поля, чтобы не стереть фильтры сайтов и сервисов из веб-интерфейса; [blockAll] добавляет к ним
+     *  или убирает запрет всех портов. */
+    override fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean, blockAll: Boolean) {
         if (index != null) {
             val obj = dalObjects("paren_ctl").firstOrNull { long(it.opt("Index")).toInt() == index }
                 ?: throw RouterException.ProfileNotFound
             obj.put("pcpName", name).put("pcpEnable", if (enabled) 1 else 0)
                 .put("MACAddressList", macs.joinToString(",")).put("Days", JSONArray(days))
                 .put("TimeRangeList", timeRangeList)
-            dalWrite("PUT", "paren_ctl", obj)
+            dalWrite("PUT", "paren_ctl", applyBlockAll(obj, blockAll))
         } else {
             val obj = JSONObject()
                 .put("pcpName", name).put("pcpEnable", if (enabled) 1 else 0)
                 .put("MACAddressList", macs.joinToString(",")).put("Days", JSONArray(days))
                 .put("TimeRangeList", timeRangeList)
                 .put("ServicePolicy", "Block").put("UrlPolicy", "Block").put("WebRedirect", 0)
-                .put("URLFilter", "").put("NetworkServiceList", "")
+                .put("URLFilter", "").put("NetworkServiceList", if (blockAll) ALL_SERVICES else "")
             dalWrite("POST", "paren_ctl", obj)
         }
+    }
+
+    override fun blockAllInProfile(index: Int) {
+        val obj = dalObjects("paren_ctl").firstOrNull { long(it.opt("Index")).toInt() == index }
+            ?: throw RouterException.ProfileNotFound
+        dalWrite("PUT", "paren_ctl", applyBlockAll(daysAsArray(obj), true))
     }
 
     /** Читает устройство заново (имя и иконка могли поменяться в веб-интерфейсе) и меняет только флаг блокировки. */

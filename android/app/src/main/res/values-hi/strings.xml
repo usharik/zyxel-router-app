@@ -162,7 +162,7 @@
     <string name="err_profile_too_many_devices">%1$d से ज़्यादा डिवाइस नहीं चुन सकते.</string>
     <string name="err_profile_no_days">कम से कम एक दिन चुनें.</string>
     <string name="err_profile_bad_time">समय HH:MM फ़ॉर्मैट में लिखें.</string>
-    <string name="err_profile_start_end">शुरू का समय खत्म के समय से पहले होना चाहिए. रात भर की अवधि के लिए दो प्रोफ़ाइल बनाएं.</string>
+    <string name="err_profile_start_end">शुरू और खत्म होने का समय अलग होना चाहिए.</string>
     <string name="err_profile_bad_mac">MAC को AA:BB:CC:DD:EE:FF फ़ॉर्मैट में लिखें.</string>
     <string name="enter_digits">अंक लिखें</string>
     <string name="show_dial">घड़ी दिखाएं</string>
@@ -197,7 +197,7 @@
     <string name="log_all">सभी</string>
     <string name="log_empty">कोई एंट्री नहीं</string>
     <string name="err_bad_address">राउटर का लोकल IP पता लिखें, जैसे 192.168.1.1.</string>
-    <string name="err_invalid_credentials">यूज़रनेम या पासवर्ड गलत है.</string>
+    <string name="err_invalid_credentials">यूज़रनेम या पासवर्ड गलत है. यहां वाई-फ़ाई का नहीं, राउटर का अपना पासवर्ड चाहिए; यह अक्सर राउटर के लेबल पर लिखा होता है.</string>
     <string name="err_locked">राउटर ने कुछ देर के लिए साइन इन रोक दिया है. %1$d सेकंड रुकें.</string>
     <string name="err_session_expired">सेशन खत्म हो गया. फिर से साइन इन करें.</string>
     <string name="err_session_refreshed">सेशन फिर से शुरू किया गया. वही काम दोबारा करें.</string>
@@ -380,4 +380,18 @@
     <string name="request_support">इस राउटर का सपोर्ट मांगें</string>
     <string name="request_support_sent">धन्यवाद! आपका अनुरोध भेज दिया गया है: हम यह मॉडल जोड़ने की कोशिश करेंगे.</string>
     <string name="wifi_security_open">बिना पासवर्ड</string>
+    <string name="profile_ineffective">हो सकता है कि यह प्रोफ़ाइल इंटरनेट बंद न करे: इसमें यह नहीं बताया गया है कि क्या ब्लॉक करना है.</string>
+    <string name="profile_block_all">पूरा इंटरनेट ब्लॉक करें</string>
+    <string name="profile_allow_only">सिर्फ़ राउटर की सेटिंग में चुनी गई सेवाओं की अनुमति देता है</string>
+    <string name="profile_overnight">चुने गए दिनों में इंटरनेट बंद रहेगा: %1$s</string>
+    <string name="profile_private_mac">चुना गया एक डिवाइस निजी पते का इस्तेमाल करता है. पता बदलने पर प्रोफ़ाइल उस पर लागू नहीं होगी.</string>
+    <string name="parental_off_hint">पैरेंटल कंट्रोल बंद है, इसलिए प्रोफ़ाइल लागू नहीं हैं.</string>
+    <string name="err_not_applied">राउटर ने बदलाव स्वीकार किया, लेकिन लागू नहीं किया.</string>
+    <string name="select_devices">चुनें</string>
+    <string name="select_all">सभी चुनें</string>
+    <string name="selected_count">चुने गए: %1$d</string>
+    <string name="filter_blocked">ब्लॉक किए गए: %1$d</string>
+    <string name="block_many_text">ये डिवाइस आपके घर के नेटवर्क में रहेंगे, लेकिन अनब्लॉक किए जाने तक इंटरनेट इस्तेमाल नहीं कर पाएंगे.</string>
+    <string name="blocking_left">बदलाव लागू हो रहे हैं, बाकी डिवाइस: %1$d</string>
+    <string name="stop">रोकें</string>
 </resources>

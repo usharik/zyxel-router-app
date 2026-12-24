@@ -218,8 +218,9 @@ public actor RouterClient {
     /// Создаёт (index == nil) или изменяет профиль. MAC-адреса с двоеточиями, дни кодами Mon..Sun,
     /// timeRangeList — готовая строка интервалов "ЧЧ:ММ-ЧЧ:ММ[,...]".
     /// При изменении читается текущий объект и правятся только эти поля, чтобы не стереть фильтры
-    /// сайтов и сервисов, заданные в веб-интерфейсе.
-    public func saveProfile(index: Int?, name: String, macs: [String], days: [String], timeRangeList: String, enabled: Bool) async throws {
+    /// сайтов и сервисов, заданные в веб-интерфейсе. `blockAll` — запретить весь интернет: без списка сервисов
+    /// прошивка 7.3 в расписании не блокирует ничего; nil — не менять.
+    public func saveProfile(index: Int?, name: String, macs: [String], days: [String], timeRangeList: String, enabled: Bool, blockAll: Bool? = nil) async throws {
         if let index {
             let objects = try await dalObjects("paren_ctl")
             guard var obj = objects.first(where: { Field.int($0["Index"]) == index }) else {
@@ -230,12 +231,13 @@ public actor RouterClient {
             obj["MACAddressList"] = macs.joined(separator: ",")
             obj["Days"] = days
             obj["TimeRangeList"] = timeRangeList
+            if let blockAll { obj = applyBlockAll(obj, blockAll) }
             try await dalWrite("PUT", oid: "paren_ctl", obj: obj)
         } else {
             let obj: [String: Any] = [
                 "pcpName": name, "pcpEnable": enabled ? 1 : 0,
                 "MACAddressList": macs.joined(separator: ","), "Days": days, "TimeRangeList": timeRangeList,
-                "ServicePolicy": "Block", "UrlPolicy": "Block", "WebRedirect": 0, "URLFilter": "", "NetworkServiceList": "",
+                "ServicePolicy": "Block", "UrlPolicy": "Block", "WebRedirect": 0, "URLFilter": "", "NetworkServiceList": blockAll ?? true ? allServices : "",
             ]
             try await dalWrite("POST", oid: "paren_ctl", obj: obj)
         }

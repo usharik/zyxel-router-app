@@ -162,7 +162,7 @@
     <string name="err_profile_too_many_devices">الحد الأقصى لعدد الأجهزة: %1$d.</string>
     <string name="err_profile_no_days">اختر يومًا واحدًا على الأقل.</string>
     <string name="err_profile_bad_time">صيغة الوقت: ⁨HH:MM⁩.</string>
-    <string name="err_profile_start_end">يجب أن تكون البداية قبل النهاية. لفترة تمتد عبر منتصف الليل أنشئ ملفَّي تعريف.</string>
+    <string name="err_profile_start_end">يجب أن تختلف البداية عن النهاية.</string>
     <string name="err_profile_bad_mac">صيغة عنوان MAC: ⁨AA:BB:CC:DD:EE:FF⁩.</string>
     <string name="enter_digits">إدخال الأرقام</string>
     <string name="show_dial">إظهار قرص الساعة</string>
@@ -197,7 +197,7 @@
     <string name="log_all">الكل</string>
     <string name="log_empty">لا توجد إدخالات</string>
     <string name="err_bad_address">أدخل عنوان IP المحلي للراوتر، مثل ⁨192.168.1.1⁩.</string>
-    <string name="err_invalid_credentials">اسم المستخدم أو كلمة المرور غير صحيحة.</string>
+    <string name="err_invalid_credentials">اسم المستخدم أو كلمة المرور غير صحيحة. المطلوب كلمة مرور الراوتر نفسه وليست كلمة مرور Wi-Fi، وغالبًا ما تكون مطبوعة على ملصق الراوتر.</string>
     <string name="err_locked">حظر الراوتر تسجيل الدخول مؤقتًا. انتظر %1$d ث.</string>
     <string name="err_session_expired">انتهت الجلسة. سجّل الدخول مرة أخرى.</string>
     <string name="err_session_refreshed">تم تجديد الجلسة. كرّر الإجراء.</string>
@@ -404,4 +404,18 @@
     <string name="request_support">طلب دعم هذا الراوتر</string>
     <string name="request_support_sent">شكرًا! تم إرسال طلبك: سنحاول إضافة هذا الطراز.</string>
     <string name="wifi_security_open">بدون كلمة مرور</string>
+    <string name="profile_ineffective">قد لا يقطع ملف التعريف هذا الإنترنت: لم يُحدَّد فيه ما يجب حظره.</string>
+    <string name="profile_block_all">حظر الإنترنت بالكامل</string>
+    <string name="profile_allow_only">يسمح فقط بالخدمات المحددة في إعدادات الراوتر</string>
+    <string name="profile_overnight">في الأيام المحددة يكون الإنترنت مقطوعًا: %1$s</string>
+    <string name="profile_private_mac">يستخدم أحد الأجهزة المحددة عنوانًا خاصًا. إذا تغيّر العنوان فلن يسري عليه ملف التعريف.</string>
+    <string name="parental_off_hint">المراقبة الأبوية متوقفة، لذلك لا تُطبَّق ملفات التعريف.</string>
+    <string name="err_not_applied">قبل الراوتر التغيير لكنه لم يطبّقه.</string>
+    <string name="select_devices">تحديد</string>
+    <string name="select_all">تحديد الكل</string>
+    <string name="selected_count">المحدد: %1$d</string>
+    <string name="filter_blocked">المحظورة: %1$d</string>
+    <string name="block_many_text">ستبقى هذه الأجهزة في شبكتك المنزلية لكنها لن تصل إلى الإنترنت حتى تلغي الحظر.</string>
+    <string name="blocking_left">جارٍ تطبيق التغييرات، الأجهزة المتبقية: %1$d</string>
+    <string name="stop">إيقاف</string>
 </resources>

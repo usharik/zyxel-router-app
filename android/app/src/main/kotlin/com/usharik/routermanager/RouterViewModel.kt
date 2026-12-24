@@ -86,6 +86,8 @@ data class UiState(
     val routingProgress: Int = 0,
     /** Устройства (MAC), у которых идёт запись блокировки интернета: их кнопка неактивна до ответа роутера. */
     val blockingDevices: Set<String> = emptySet(),
+    /** Сколько устройств осталось в групповой блокировке; 0 — группы нет. */
+    val blockingLeft: Int = 0,
     /** Ошибка последней блокировки по MAC: карточка устройства показывает её у кнопки, а не в баннере за собой. */
     val blockErrors: Map<String, String> = emptyMap(),
     val refreshing: Boolean = false,   // обновление по кнопке; фоновый опрос индикатор не показывает
@@ -105,6 +107,8 @@ data class UiState(
  * Состояние экранов и сессия с роутером. [connect] создаёт клиента по адресу; в тестах — подставной [RouterApi].
  */
 private const val REBOOT_WAIT_MS = 180_000L
+/** Сколько ждать перед повторной проверкой, что роутер применил принятую настройку. */
+private const val APPLY_WAIT_MS = 2_000L
 /**
  * Как часто журнал перечитывается в фоне, пока приложение на экране: буфер журнала роутера — несколько часов, и
  * обрыв, не попавший в локальную историю, теряется. Раз в 5 минут — два запроса, на фоне опроса каждые 15 секунд незаметно.
@@ -176,6 +180,8 @@ class RouterViewModel(
      * удалением и перечитыванием списка, могла бы попасть в другой профиль.
      */
     private val parentalQueue = Mutex()
+    /** Пользователь остановил групповую блокировку. Главный поток. */
+    private var stopBlocking = false
     /**
      * Блокировки интернета, ещё не подтверждённые роутером: MAC → новое значение. Фоновый опрос, снятый до записи,
      * иначе вернул бы старый флаг, и отметка «заблок.» мигнула бы. Только с главного потока.
@@ -314,50 +320,90 @@ class RouterViewModel(
     private fun withPendingBlocks(devices: List<RouterDevice>): List<RouterDevice> =
         if (pendingBlocks.isEmpty()) devices else devices.map { d -> pendingBlocks[d.mac]?.let { d.copy(blocked = it) } ?: d }
 
+    fun setInternetBlocked(mac: String, blocked: Boolean) = setInternetBlocked(listOf(mac), blocked)
+
     /**
-     * Блокирует или разрешает устройству интернет флагом роутера. Отметка в списке меняется сразу; при отказе роутера
-     * она возвращается к значению из последнего снимка. Запись и перечитывание разделены: сбой чтения после принятой
-     * записи — не отказ, и запись из-за него не повторяется.
+     * Блокирует или разрешает устройствам интернет флагом роутера, по одному. Отметки в списке меняются сразу; при отказе
+     * роутера возвращается значение из последнего снимка. Запись и перечитывание разделены: сбой чтения после принятой
+     * записи — не отказ, и запись из-за него не повторяется. Перечитывание одно на всю группу.
      */
-    fun setInternetBlocked(mac: String, blocked: Boolean) {
+    fun setInternetBlocked(macs: List<String>, blocked: Boolean) {
         val c = client ?: return
-        if (mac.isEmpty() || mac in state.value.blockingDevices) return
-        pendingBlocks[mac] = blocked
+        val group = macs.distinct().filter { it.isNotEmpty() && it !in state.value.blockingDevices && it !in pendingBlocks }
+        if (group.isEmpty()) return
+        val batch = group.size > 1
+        if (batch && state.value.blockingLeft > 0) return
+        if (batch) stopBlocking = false
+        group.forEach { pendingBlocks[it] = blocked }
         blockSeq++
-        state.update { it.copy(blockingDevices = it.blockingDevices + mac, blockErrors = it.blockErrors - mac, devices = withPendingBlocks(it.devices)) }
+        state.update { it.copy(blockingDevices = it.blockingDevices + group, blockingLeft = if (batch) group.size else it.blockingLeft, blockErrors = it.blockErrors - group.toSet(), devices = withPendingBlocks(it.devices)) }
         session.launch {
+            val accepted = mutableListOf<String>()
             try {
-                try {
-                    // Флаг ставится, а не переключается, поэтому запись можно повторить после нового входа.
-                    recovering(c) { c.setInternetBlocked(mac, blocked) }
-                } catch (e: RouterException) {
-                    // Вышли из сессии, пока шла запись: ни баннер, ни отметки, ни вход новой сессии не трогаем.
-                    if (client !== c) return@launch
-                    pendingBlocks.remove(mac)
-                    if (sessionLost(e)) return@launch
-                    val known = state.value.snapshot?.devices?.firstOrNull { it.mac == mac }?.blocked ?: !blocked
-                    state.update { st ->
-                        st.copy(banner = text(e), blockErrors = st.blockErrors + (mac to text(e)), devices = st.devices.map { if (it.mac == mac) it.copy(blocked = known) else it })
+                for ((i, mac) in group.withIndex()) {
+                    if (batch && stopBlocking) { group.drop(i).forEach { rollbackBlock(it, blocked) }; break }
+                    try {
+                        // Флаг ставится, а не переключается, поэтому запись можно повторить после нового входа.
+                        recovering(c) { c.setInternetBlocked(mac, blocked) }
+                        // Вышли из сессии, пока шла запись: ни баннер, ни отметки, ни вход новой сессии не трогаем.
+                        if (client !== c) return@launch
+                        accepted += mac
+                    } catch (e: RouterException) {
+                        if (client !== c) return@launch
+                        if (sessionLost(e)) return@launch
+                        // Роутер пропал — остальные устройства ждали бы тайм-аута каждое.
+                        val failed = if (e is RouterException.Unreachable || e is RouterException.SessionExpired) group.drop(i) else listOf(mac)
+                        failed.forEach { rollbackBlock(it, blocked, e) }
+                        if (failed.size > 1) break
                     }
-                    return@launch
+                    if (batch) state.update { it.copy(blockingLeft = group.size - i - 1) }
                 }
-                if (client !== c) return@launch
+                if (accepted.isEmpty()) return@launch
                 writeError = null
-                Telemetry.event("internet_blocking_set", mapOf("blocked" to blocked))
+                Telemetry.event("internet_blocking_set", mapOf("blocked" to blocked, "devices" to accepted.size))
                 val seq = ++blockSeq   // опрос, начатый во время записи, тоже мог застать старый флаг
-                val snapshot = try { withContext(Dispatchers.IO) { c.snapshot() } } catch (_: RouterException) { null }
+                fun ignored(s: RouterSnapshot) = accepted.filter { mac -> s.devices.any { it.mac == mac && it.blocked != blocked } }
+                var snapshot = readSnapshot(c)
+                // Роутер ответил «успех», а флаг прежний: даём ему время и проверяем ещё раз, прежде чем говорить об этом.
+                if (snapshot != null && ignored(snapshot).isNotEmpty()) { delay(APPLY_WAIT_MS); snapshot = readSnapshot(c) ?: snapshot }
                 if (client !== c) return@launch
-                pendingBlocks.remove(mac)
+                pendingBlocks.keys.removeAll(group.toSet())
                 // Не прочиталось — отметка остаётся принятым значением до следующего опроса. Если за это время
                 // началась запись для другого устройства, наш снимок для него устарел: её собственный снимок новее.
-                if (snapshot != null && blockSeq == seq) applySnapshot(snapshot)
+                if (snapshot != null && blockSeq == seq) {
+                    applySnapshot(snapshot)
+                    val lost = ignored(snapshot)
+                    if (lost.isNotEmpty()) {
+                        Telemetry.event("write_ignored", mapOf("operation" to "internet_blocking", "model" to snapshot.model.ifEmpty { "unknown" }))
+                        val message = text(RouterException.NotApplied)
+                        state.update { st -> st.copy(banner = message, blockErrors = st.blockErrors + lost.associateWith { message }) }
+                    }
+                }
             } finally {
                 // Карта и набор после конца сессии уже очищены; в новой сессии те же MAC — чужие записи.
                 if (client === c) {
-                    pendingBlocks.remove(mac)
-                    state.update { it.copy(blockingDevices = it.blockingDevices - mac) }
+                    pendingBlocks.keys.removeAll(group.toSet())
+                    state.update { it.copy(blockingDevices = it.blockingDevices - group.toSet(), blockingLeft = if (batch) 0 else it.blockingLeft) }
                 }
             }
+        }
+    }
+
+    /** Прекращает групповую блокировку после текущего устройства; уже изменённые остаются изменёнными. */
+    fun stopBlocking() { stopBlocking = true }
+
+    private suspend fun readSnapshot(c: RouterApi): RouterSnapshot? =
+        try { withContext(Dispatchers.IO) { c.snapshot() } } catch (_: RouterException) { null }
+
+    /** Устройство не изменилось: отметка снова как в последнем снимке; [e] — отказ, который надо показать. */
+    private fun rollbackBlock(mac: String, blocked: Boolean, e: RouterException? = null) {
+        pendingBlocks.remove(mac)
+        val known = state.value.snapshot?.devices?.firstOrNull { it.mac == mac }?.blocked ?: !blocked
+        state.update { st ->
+            st.copy(
+                banner = e?.let(::text) ?: st.banner, blockErrors = if (e != null) st.blockErrors + (mac to text(e)) else st.blockErrors,
+                blockingDevices = st.blockingDevices - mac, devices = st.devices.map { if (it.mac == mac) it.copy(blocked = known) else it },
+            )
         }
     }
 
@@ -595,7 +641,7 @@ class RouterViewModel(
             it.copy(
                 phase = Phase.MAIN, demo = demo, busy = false, loginStep = null, banner = null, identities = identities, discovery = DiscoveryStatus.Idle, knownRouter = !demo || it.knownRouter,
                 parental = null, routing = null, log = null, drops = dropLog.drops.asReversed(), sectionErrors = emptyMap(), saveState = SaveState.Idle, rebooting = false,
-                sectionsBusy = emptySet(), deletingProfiles = emptySet(), writingParental = emptySet(), blockingDevices = emptySet(), blockErrors = emptyMap(), refreshing = false,
+                sectionsBusy = emptySet(), deletingProfiles = emptySet(), writingParental = emptySet(), blockingDevices = emptySet(), blockingLeft = 0, blockErrors = emptyMap(), refreshing = false,
             )
         }
         applySnapshot(snapshot)
@@ -724,7 +770,7 @@ class RouterViewModel(
             it.copy(
                 phase = Phase.LOGIN, snapshot = null, devices = emptyList(), identities = emptyMap(), discovery = DiscoveryStatus.Idle, parental = null, routing = null, log = null, drops = emptyList(), sectionErrors = emptyMap(),
                 error = text(e), busy = false, loginStep = null, saveState = SaveState.Idle, rebooting = false, demo = false, hint = null,
-                sectionsBusy = emptySet(), deletingProfiles = emptySet(), writingParental = emptySet(), blockingDevices = emptySet(), blockErrors = emptyMap(), refreshing = false,
+                sectionsBusy = emptySet(), deletingProfiles = emptySet(), writingParental = emptySet(), blockingDevices = emptySet(), blockingLeft = 0, blockErrors = emptyMap(), refreshing = false,
                 certificateFingerprint = (e as? RouterException.CertificateChanged)?.fingerprint,
                 loginRetryAt = if (pause > 0) android.os.SystemClock.elapsedRealtime() + pause else 0,
             )
@@ -879,7 +925,10 @@ class RouterViewModel(
      * Запись родительского контроля с мгновенным откликом. Откатывается только изменённое поле, а ответ роутера
      * применяется после последней из параллельных записей, чтобы соседние переключатели не прыгали.
      */
-    private fun writeParental(key: Int, optimistic: (ParentalControl) -> ParentalControl, rollback: (ParentalControl) -> ParentalControl, op: (RouterApi) -> Unit) {
+    private fun writeParental(
+        key: Int, optimistic: (ParentalControl) -> ParentalControl, rollback: (ParentalControl) -> ParentalControl,
+        applied: (ParentalControl) -> Boolean, event: String = "parental_toggled", op: (RouterApi) -> Unit,
+    ) {
         val c = client ?: return
         writing[key] = (writing[key] ?: 0) + 1
         parentalWriteSeq++
@@ -893,9 +942,13 @@ class RouterViewModel(
                     val pc = try { recovering(c) { op(c); c.parentalControl() } } catch (e: RouterException) { parentalWrites--; throw e }
                     parentalWrites--
                     writeError = null
-                    if (parentalWrites == 0) state.update { it.copy(parental = pc, banner = bannerAfterRefresh(null, it.banner)) }
+                    if (parentalWrites == 0) {
+                        state.update { it.copy(parental = pc, banner = bannerAfterRefresh(null, it.banner)) }
+                        // Роутер ответил «успех», но в профиле прежнее значение: переключатель вернётся назад, и надо сказать почему.
+                        if (!applied(pc)) reportNotApplied(event)
+                    }
                 }
-                Telemetry.event("parental_toggled")
+                Telemetry.event(event)
             } catch (e: RouterException) {
                 if (sessionLost(e)) return@launch
                 writeError = text(e)
@@ -912,13 +965,27 @@ class RouterViewModel(
         }
     }
 
-    fun setParentalEnabled(on: Boolean) = writeParental(PARENTAL_ALL, { it.copy(enabled = on) }, { it.copy(enabled = !on) }) { it.setParentalEnabled(on) }
+    private fun reportNotApplied(operation: String) {
+        val message = text(RouterException.NotApplied)
+        writeError = message
+        Telemetry.event("write_ignored", mapOf("operation" to operation, "model" to state.value.snapshot?.model.orEmpty().ifEmpty { "unknown" }))
+        state.update { it.copy(banner = message) }
+    }
+
+    fun setParentalEnabled(on: Boolean) =
+        writeParental(PARENTAL_ALL, { it.copy(enabled = on) }, { it.copy(enabled = !on) }, { it.enabled == on }) { it.setParentalEnabled(on) }
+
+    /** Чинит профиль, в котором нечего запрещать: добавляет в него запрет всех портов. */
+    fun blockAllInProfile(index: Int) = writeParental(
+        index, { it.withProfileScope(index, ProfileScope.ALL) }, { it.withProfileScope(index, ProfileScope.NOTHING) },
+        { pc -> pc.profile(index)?.scope == ProfileScope.ALL }, "profile_fixed",
+    ) { it.blockAllInProfile(index) }
 
     fun setProfileEnabled(index: Int, on: Boolean) =
-        writeParental(index, { it.withProfileEnabled(index, on) }, { it.withProfileEnabled(index, !on) }) { it.setProfileEnabled(index, on) }
+        writeParental(index, { it.withProfileEnabled(index, on) }, { it.withProfileEnabled(index, !on) }, { pc -> pc.profile(index)?.enabled == on }) { it.setProfileEnabled(index, on) }
 
     /** Результат хранится здесь, а не в колбэках диалога: иначе после поворота экрана ответ уйдёт в уничтоженный экран. */
-    fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean) {
+    fun saveProfile(index: Int?, name: String, macs: List<String>, days: List<String>, timeRangeList: String, enabled: Boolean, blockAll: Boolean = true) {
         if (state.value.saveState == SaveState.InFlight) return
         val c = client ?: return state.update { it.copy(saveState = SaveState.Failed(text(RouterException.SessionExpired))) }
         state.update { it.copy(saveState = SaveState.InFlight) }
@@ -927,7 +994,7 @@ class RouterViewModel(
         session.launch {
             try {
                 // Создание не повторяем автоматически: при 504 профиль мог уже создаться, и повтор сделал бы дубль.
-                parentalQueue.withLock { recovering(c, retry = index != null) { c.saveProfile(index, name, macs, days, timeRangeList, enabled) } }
+                parentalQueue.withLock { recovering(c, retry = index != null) { c.saveProfile(index, name, macs, days, timeRangeList, enabled, blockAll) } }
             } catch (e: RouterException) {
                 if (!sessionLost(e)) state.update { it.copy(saveState = SaveState.Failed(text(e))) }   // диалог открыт, можно повторить
                 return@launch
@@ -935,7 +1002,7 @@ class RouterViewModel(
             // Запись прошла. Ошибку перечитывания не показываем в диалоге, иначе повтор создаст дубль.
             writeError = null
             state.update { it.copy(saveState = SaveState.Done) }
-            Telemetry.event("profile_saved", mapOf("mode" to if (index == null) "created" else "updated", "devices" to macs.size, "days" to days.size))
+            Telemetry.event("profile_saved", mapOf("mode" to if (index == null) "created" else "updated", "devices" to macs.size, "days" to days.size, "overnight" to (if (isOvernight(timeRangeList.split(","))) 1 else 0), "block_all" to (if (blockAll) 1 else 0)))
             breaks.tryEmit(AdBreakEvent(AdBreak.CHANGE_SAVED, actionAt))
             loadParental(keepBanner = true)
         }
@@ -1003,7 +1070,7 @@ class RouterViewModel(
             it.copy(
                 phase = Phase.LOGIN, password = if (s.demo) it.password else "", snapshot = null, devices = emptyList(), identities = emptyMap(), discovery = DiscoveryStatus.Idle, parental = null, routing = null,
                 log = null, drops = emptyList(), sectionErrors = emptyMap(), saveState = SaveState.Idle, rebooting = false, banner = null, error = null, demo = false, hint = null,
-                sectionsBusy = emptySet(), deletingProfiles = emptySet(), writingParental = emptySet(), blockingDevices = emptySet(), blockErrors = emptyMap(), refreshing = false,
+                sectionsBusy = emptySet(), deletingProfiles = emptySet(), writingParental = emptySet(), blockingDevices = emptySet(), blockingLeft = 0, blockErrors = emptyMap(), refreshing = false,
             )
         }
         if (c != null && !s.demo) viewModelScope.launch(Dispatchers.IO) { c.logout() }

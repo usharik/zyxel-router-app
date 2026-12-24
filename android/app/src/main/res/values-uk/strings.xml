@@ -162,7 +162,7 @@
     <string name="err_profile_too_many_devices">Не більше ніж %1$d пристроїв.</string>
     <string name="err_profile_no_days">Виберіть хоча б один день.</string>
     <string name="err_profile_bad_time">Час у форматі ГГ:ХХ.</string>
-    <string name="err_profile_start_end">Початок має бути раніше за кінець. Нічний інтервал задайте двома профілями.</string>
+    <string name="err_profile_start_end">Початок і кінець мають відрізнятися.</string>
     <string name="err_profile_bad_mac">MAC у форматі AA:BB:CC:DD:EE:FF.</string>
     <string name="enter_digits">Ввести цифрами</string>
     <string name="show_dial">Показати циферблат</string>
@@ -197,7 +197,7 @@
     <string name="log_all">Усі</string>
     <string name="log_empty">Записів немає</string>
     <string name="err_bad_address">Вкажіть локальну IP-адресу роутера, наприклад 192.168.1.1.</string>
-    <string name="err_invalid_credentials">Неправильне ім\'я користувача або пароль.</string>
+    <string name="err_invalid_credentials">Неправильне ім\'я користувача або пароль. Потрібен пароль від самого роутера, а не від Wi-Fi; часто він указаний на наліпці роутера.</string>
     <string name="err_locked">Роутер тимчасово заблокував вхід. Зачекайте %1$d с.</string>
     <string name="err_session_expired">Сесія завершилась. Увійдіть знову.</string>
     <string name="err_session_refreshed">Сесію оновлено. Повторіть дію.</string>
@@ -392,4 +392,18 @@
     <string name="request_support">Попросити підтримати цей роутер</string>
     <string name="request_support_sent">Дякуємо! Запит надіслано: ми спробуємо додати цю модель.</string>
     <string name="wifi_security_open">Без пароля</string>
+    <string name="profile_ineffective">Цей профіль може не вимикати інтернет: у ньому не вказано, що забороняти.</string>
+    <string name="profile_block_all">Заборонити весь інтернет</string>
+    <string name="profile_allow_only">Дозволяє лише сервіси, вибрані в налаштуваннях роутера</string>
+    <string name="profile_overnight">У вибрані дні інтернет вимкнено: %1$s</string>
+    <string name="profile_private_mac">Вибраний пристрій використовує приватну адресу. Якщо адреса зміниться, профіль перестане на нього діяти.</string>
+    <string name="parental_off_hint">Батьківський контроль вимкнено, тому профілі не діють.</string>
+    <string name="err_not_applied">Роутер прийняв зміну, але не застосував її.</string>
+    <string name="select_devices">Вибрати</string>
+    <string name="select_all">Вибрати всі</string>
+    <string name="selected_count">Вибрано: %1$d</string>
+    <string name="filter_blocked">Заблоковані: %1$d</string>
+    <string name="block_many_text">Ці пристрої залишаться в домашній мережі, але не зможуть вийти в інтернет, доки ви не знімете блокування.</string>
+    <string name="blocking_left">Застосовую зміни, залишилося пристроїв: %1$d</string>
+    <string name="stop">Зупинити</string>
 </resources>

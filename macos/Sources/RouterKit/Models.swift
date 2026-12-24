@@ -158,6 +158,19 @@ public func logCountsBy(_ entries: [LogEntry], key: (LogEntry) -> String) -> [Lo
     return counts.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }.map { LogCount(label: $0.key, count: $0.value) }
 }
 
+/// Что профиль запрещает в своё время. На прошивке 7.3 расписание само ничего не блокирует: запрещены только
+/// перечисленные сервисы и сайты, и профиль без них (`nothing`) включён, но интернет работает (README).
+public enum ProfileScope: Sendable {
+    /// Весь TCP и UDP — интернет отключается.
+    case all
+    /// Только выбранные в веб-интерфейсе сервисы или сайты.
+    case partial
+    /// Список запретов пуст.
+    case nothing
+    /// Режим «Allow»: разрешены только выбранные сервисы. Приложение такой список не меняет.
+    case allowOnly
+}
+
 public struct ParentalProfile: Identifiable, Sendable {
     public let index: Int
     public var id: Int { index }
@@ -168,6 +181,7 @@ public struct ParentalProfile: Identifiable, Sendable {
     public let times: [String]
     public let blocksSites: Bool
     public let blocksServices: Bool
+    public let scope: ProfileScope
 }
 
 public struct ParentalControl: Sendable {
@@ -346,6 +360,83 @@ public func normalizeTime(_ s: String) -> String? {
     return String(format: "%02d:%02d", total / 60, total % 60)
 }
 
+/// «Сервис» на все порты TCP и UDP в формате веб-интерфейса: `1[имя@протокол#от:до`. С ним профиль отключает интернет.
+public let allServices = "1[ALL@BOTH#1:65535"
+
+private func fullPortProtocols(_ entry: Substring) -> Set<String> {
+    guard let bracket = entry.firstIndex(of: "[") else { return [] }
+    let ports = entry[entry.index(after: bracket)...].split(separator: "@").dropFirst().map { $0.split(separator: "#") }
+    return Set(ports.filter { $0.count == 2 && $0[1] == "1:65535" }.flatMap { $0[0] == "BOTH" ? ["TCP", "UDP"] : [String($0[0])] })
+}
+
+/// Закрывает ли список сервисов и TCP, и UDP целиком.
+public func blocksAllServices(_ services: String) -> Bool {
+    services.split(separator: "/").reduce(into: Set<String>()) { $0.formUnion(fullPortProtocols($1)) }.isSuperset(of: ["TCP", "UDP"])
+}
+
+/// Список сервисов с запретом всех портов или без него; остальные записи пользователя не меняются.
+public func servicesWithBlockAll(_ services: String, _ blockAll: Bool) -> String {
+    if blocksAllServices(services) == blockAll { return services }
+    let entries = services.split(separator: "/")
+    return (blockAll ? [Substring(allServices)] + entries : entries.filter { fullPortProtocols($0).isEmpty }).joined(separator: "/")
+}
+
+/// Меняет запрет всех портов в объекте профиля. Режим «Allow» и прошивки без поля сервисов не трогаем.
+public func applyBlockAll(_ obj: [String: Any], _ blockAll: Bool) -> [String: Any] {
+    guard obj["ServicePolicy"] as? String != "Allow", let field = obj["NetworkServiceList"] else { return obj }
+    var changed = obj
+    changed["NetworkServiceList"] = servicesWithBlockAll(field as? String ?? "", blockAll)
+    return changed
+}
+
+private func profileScope(_ item: [String: Any]) -> ProfileScope {
+    if Field.str(item["ServicePolicy"]) == "Allow" { return .allowOnly }
+    // Поля нет — прошивка устроена иначе, и утверждать, что профиль не работает, нельзя.
+    guard let field = item["NetworkServiceList"] else { return .all }
+    let services = Field.str(field)
+    if blocksAllServices(services) { return .all }
+    return services.isEmpty && Field.str(item["URLFilter"]).isEmpty ? .nothing : .partial
+}
+
+/// Профиль включён, но интернет, скорее всего, не отключает: запрещать в нём нечего. С версии 8.0 линейки ABPM
+/// расписание блокирует само; про остальные прошивки это неизвестно.
+public func mayNotBlock(_ p: ParentalProfile, firmware: String) -> Bool {
+    guard p.scope == .nothing else { return false }
+    guard let r = firmware.range(of: #"ABPM\.?\d+"#, options: .regularExpression) else { return true }
+    return (Int(firmware[r].drop { !$0.isNumber }) ?? 0) < 8
+}
+
+/// Интервал профиля для роутера. Конец 00:00 — это 24:00; через полночь роутер не умеет, поэтому ночь — два интервала
+/// тех же дней: «00:00-07:00,22:00-24:00». Nil, если время неверное или начало равно концу.
+public func profileTimeRange(_ start: String, _ end: String) -> String? {
+    guard let s = normalizeTime(start), var e = normalizeTime(end) else { return nil }
+    if e == "00:00" { e = "24:00" }
+    guard let sm = minutesOfTime(s), let em = minutesOfTime(e), sm != em else { return nil }
+    return sm > em ? "00:00-\(e),\(s)-24:00" : "\(s)-\(e)"
+}
+
+/// Начало и конец для редактора: ночь, записанная двумя интервалами, снова становится одним «22:00–07:00».
+public func profileInterval(_ times: [String]) -> (start: String, end: String)? {
+    let ranges = times.compactMap { t -> (start: String, end: String)? in
+        let p = t.split(separator: "-").map(String.init)
+        guard p.count == 2, let a = normalizeTime(p[0]), let b = normalizeTime(p[1]) else { return nil }
+        return (a, b)
+    }
+    guard ranges.count == times.count else { return nil }
+    if ranges.count == 2 {
+        let r = ranges.sorted { $0.start < $1.start }
+        // Роутер хранит конец суток как 23:59.
+        if r[0].start == "00:00", ["24:00", "23:59"].contains(r[1].end), r[0].end < r[1].start { return (r[1].start, r[0].end) }
+    }
+    return ranges.first
+}
+
+/// Два интервала, которые вместе — одна ночь через полночь.
+public func isOvernight(_ times: [String]) -> Bool {
+    guard times.count == 2, let i = profileInterval(times) else { return false }
+    return i.start > i.end
+}
+
 public func parseParental(_ objects: [[String: Any]]) -> ParentalControl {
     guard let head = objects.first else { return ParentalControl(enabled: false, maxProfiles: 0, profiles: []) }
     let profiles = objects.dropFirst().map { item -> ParentalProfile in
@@ -355,7 +446,8 @@ public func parseParental(_ objects: [[String: Any]]) -> ParentalControl {
         return ParentalProfile(
             index: Field.int(item["Index"]), name: Field.str(item["pcpName"]), enabled: Field.bool(item["pcpEnable"]),
             macs: macs, days: days, times: times,
-            blocksSites: !Field.str(item["URLFilter"]).isEmpty, blocksServices: !Field.str(item["NetworkServiceList"]).isEmpty)
+            blocksSites: !Field.str(item["URLFilter"]).isEmpty, blocksServices: !Field.str(item["NetworkServiceList"]).isEmpty,
+            scope: profileScope(item))
     }
     return ParentalControl(enabled: Field.bool(head["PrentalCtlEnable"]), maxProfiles: Field.int(head["MaxLenPrentalCtlPrf"]), profiles: profiles)
 }

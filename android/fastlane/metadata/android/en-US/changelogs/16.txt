@@ -1,0 +1,1 @@
+Parental control now blocks all internet access: on some firmware, earlier profiles could stay on without blocking anything. Overnight hours such as 22:00–07:00 are set as one interval. Block or unblock several devices at once, and filter the blocked ones. The app now tells you when the router did not apply a change.

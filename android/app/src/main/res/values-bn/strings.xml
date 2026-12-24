@@ -162,7 +162,7 @@
     <string name="err_profile_too_many_devices">%1$d-টির বেশি ডিভাইস নয়।</string>
     <string name="err_profile_no_days">অন্তত একটি দিন বেছে নিন।</string>
     <string name="err_profile_bad_time">সময়ের ফরম্যাট HH:MM।</string>
-    <string name="err_profile_start_end">শুরুর সময় শেষের সময়ের আগে হতে হবে। রাত পেরোনো সময়সীমার জন্য দুটি প্রোফাইল ব্যবহার করুন।</string>
+    <string name="err_profile_start_end">শুরু ও শেষের সময় আলাদা হতে হবে।</string>
     <string name="err_profile_bad_mac">MAC-এর ফরম্যাট AA:BB:CC:DD:EE:FF।</string>
     <string name="enter_digits">সংখ্যা লিখুন</string>
     <string name="show_dial">ডায়াল দেখান</string>
@@ -197,7 +197,7 @@
     <string name="log_all">সব</string>
     <string name="log_empty">কোনো এন্ট্রি নেই</string>
     <string name="err_bad_address">রাউটারের লোকাল IP ঠিকানা লিখুন, যেমন 192.168.1.1।</string>
-    <string name="err_invalid_credentials">ইউজারনেম বা পাসওয়ার্ড ভুল।</string>
+    <string name="err_invalid_credentials">ইউজারনেম বা পাসওয়ার্ড ভুল। এখানে Wi-Fi-এর নয়, রাউটারের নিজের পাসওয়ার্ড দরকার; এটি প্রায়ই রাউটারের লেবেলে লেখা থাকে।</string>
     <string name="err_locked">রাউটার সাময়িকভাবে লগইন বন্ধ রেখেছে। %1$d সেকেন্ড অপেক্ষা করুন।</string>
     <string name="err_session_expired">সেশনের মেয়াদ শেষ। আবার লগইন করুন।</string>
     <string name="err_session_refreshed">সেশন নতুন করা হয়েছে। কাজটি আবার করুন।</string>
@@ -380,4 +380,18 @@
     <string name="request_support">এই রাউটার সাপোর্টের অনুরোধ করুন</string>
     <string name="request_support_sent">ধন্যবাদ! আপনার অনুরোধ পাঠানো হয়েছে: আমরা এই মডেলটি যোগ করার চেষ্টা করব।</string>
     <string name="wifi_security_open">পাসওয়ার্ড ছাড়া</string>
+    <string name="profile_ineffective">এই প্রোফাইল হয়তো ইন্টারনেট বন্ধ করবে না: কী ব্লক করতে হবে তা এতে বলা নেই।</string>
+    <string name="profile_block_all">পুরো ইন্টারনেট ব্লক করুন</string>
+    <string name="profile_allow_only">শুধু রাউটারের সেটিংসে বাছাই করা সার্ভিসের অনুমতি দেয়</string>
+    <string name="profile_overnight">বাছাই করা দিনগুলোতে ইন্টারনেট বন্ধ থাকবে: %1$s</string>
+    <string name="profile_private_mac">বাছাই করা একটি ডিভাইস ব্যক্তিগত ঠিকানা ব্যবহার করে। ঠিকানা বদলালে প্রোফাইলটি আর সেটিতে কাজ করবে না।</string>
+    <string name="parental_off_hint">অভিভাবকীয় নিয়ন্ত্রণ বন্ধ, তাই প্রোফাইলগুলো কাজ করছে না।</string>
+    <string name="err_not_applied">রাউটার পরিবর্তনটি গ্রহণ করেছে, কিন্তু প্রয়োগ করেনি।</string>
+    <string name="select_devices">বাছাই করুন</string>
+    <string name="select_all">সব বাছাই করুন</string>
+    <string name="selected_count">বাছাই করা: %1$d</string>
+    <string name="filter_blocked">ব্লক করা: %1$d</string>
+    <string name="block_many_text">ডিভাইসগুলো আপনার হোম নেটওয়ার্কে থাকবে, কিন্তু আনব্লক না করা পর্যন্ত ইন্টারনেট ব্যবহার করতে পারবে না।</string>
+    <string name="blocking_left">পরিবর্তন প্রয়োগ হচ্ছে, বাকি ডিভাইস: %1$d</string>
+    <string name="stop">থামান</string>
 </resources>
