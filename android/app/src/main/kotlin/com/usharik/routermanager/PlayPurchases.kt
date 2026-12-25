@@ -17,6 +17,8 @@ import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -151,8 +153,10 @@ class PlayPurchases(context: Context) {
         pendingBuy = null
         main.removeCallbacks(buyTimeout)
         val activity = buy.activity.get()
-        // Ушли из приложения, пока ждали: окно покупки поверх чужого экрана не нужно.
-        if (activity == null || activity.isFinishing || activity.isDestroyed || !activity.hasWindowFocus()) noticeState.value = null
+        // Ушли из приложения, пока ждали: окно покупки поверх чужого экрана не нужно. Фокус окна не подходит: его нет и
+        // тогда, когда поверх открыт наш собственный диалог.
+        val resumed = (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
+        if (activity == null || !resumed) noticeState.value = null
         else {
             Telemetry.event("remove_ads_loaded_late", mapOf("source" to buy.source))
             openPurchase(activity, details)
