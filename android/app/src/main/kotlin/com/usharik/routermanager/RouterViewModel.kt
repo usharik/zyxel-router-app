@@ -53,6 +53,8 @@ data class UiState(
     val password: String = "",
     val remember: Boolean = true,
     val routerName: String = "",
+    /** Что показала проверка адреса до входа; null — адрес ещё не введён целиком. */
+    val check: RouterCheck? = null,
     /** Сертификат роутера по этому адресу уже закреплён; иначе экран входа предупреждает о первом подключении. */
     val knownRouter: Boolean = false,
     val busy: Boolean = false,
@@ -518,7 +520,8 @@ class RouterViewModel(
 
     /** Кнопка в подсказке: подставить адрес роутера, к которому подключён телефон. */
     fun useGatewayAddress() {
-        val gateway = (state.value.hint as? UnreachableHint.OtherAddress)?.gateway ?: return
+        val s = state.value
+        val gateway = ((s.hint ?: s.check?.hint) as? UnreachableHint.OtherAddress)?.gateway ?: return
         Telemetry.event("gateway_address_used")
         setAddress(gateway)
         state.update { it.copy(hint = null, error = null) }
@@ -526,22 +529,97 @@ class RouterViewModel(
 
     private var probeJob: Job? = null
 
+    /** Проверки, о которых уже сообщено в этом процессе (адрес и итог): одно событие, а не на каждое открытие экрана. */
+    private val reportedChecks = mutableSetOf<String>()
+
     /**
-     * Ищет роутер по адресу: модель для экрана входа. Отпечаток при этом не закрепляется (см. [SessionPins]).
+     * Узнаёт роутер по адресу до входа и без пароля: модель и подходит ли он приложению (см. [RouterCheck]). Отпечаток
+     * при этом не закрепляется (см. [SessionPins]). Входу проверка не мешает: кнопка доступна при любом итоге.
      * При вводе адреса — с паузой и отменой прошлой проверки: иначе каждая цифра запускала бы запрос к роутеру.
      */
     fun probe(debounceMs: Long = 0) {
         val address = state.value.address
         val known = runCatching { store.pins.get(RouterClient.hostOf(address)) != null }.getOrDefault(false)
-        state.update { it.copy(knownRouter = known) }
+        val complete = RouterClient.parseAddress(address)?.let { RouterClient.isPrivateIPv4(it.first) } == true
+        state.update { it.copy(knownRouter = known, routerName = "", check = if (complete) RouterCheck.Checking else null) }
         probeJob?.cancel()
-        probeJob = viewModelScope.launch {
+        probeJob = if (!complete) null else viewModelScope.launch {
             delay(debounceMs)
-            val name = withContext(Dispatchers.IO) {
-                runCatching { connect(address, store.pins).basicInfo().let { b -> listOf(b.model, b.firmware).filter { it.isNotEmpty() }.joinToString(" · ") } }.getOrDefault("")
-            }
-            if (state.value.address == address) state.update { it.copy(routerName = name) }
+            val check = checkRouter(address)
+            if (state.value.address == address) state.update { it.copy(routerName = (check as? RouterCheck.Supported)?.name.orEmpty(), check = check) }
         }
+    }
+
+    /** Возврат на экран входа (из настроек Wi-Fi, из браузера): роутер, который не удалось определить, проверяется заново. */
+    fun recheckRouter() {
+        val s = state.value
+        if (s.phase == Phase.LOGIN && !s.busy && s.check is RouterCheck.Unknown) probe()
+    }
+
+    private suspend fun checkRouter(address: String): RouterCheck {
+        val net = phoneNetwork()
+        var client: RouterApi? = null
+        var identity: RouterIdentity? = null
+        var failure: Throwable? = null
+        val noWifi = needsWifiBeforeLogin(address, net)
+        if (!noWifi) withContext(Dispatchers.IO) {
+            runCatching { connect(address, store.pins).also { client = it }.identify() }.onSuccess { identity = it }.onFailure { failure = it }
+        }
+        val basic = identity?.basic
+        var fingerprint: RouterFingerprint? = null
+        var cause: UnreachableCause? = null
+        val check = when {
+            noWifi -> RouterCheck.Unknown(UnreachableHint.NoWifi).also { cause = UnreachableCause.NO_WIFI }
+            identity?.support == RouterSupport.YES -> RouterCheck.Supported(listOf(basic!!.model, basic.firmware).filter { it.isNotEmpty() }.joinToString(" · "))
+            identity?.support == RouterSupport.NO -> {
+                fingerprint = fingerprintOf(address)
+                RouterCheck.Unsupported(unsupportedHint(basic!!.model, fingerprint))
+            }
+            failure is RouterException.Unreachable -> {
+                val trouble = unreachableTrouble(address, net, client?.lastRequest?.ioError.orEmpty())
+                fingerprint = trouble.fingerprint
+                cause = trouble.cause
+                checkOfUnreachable(trouble.hint)
+            }
+            // Сменился сертификат или ответ не разобрать: что с этим делать, скажет сам вход.
+            else -> RouterCheck.Unknown(null)
+        }
+        if (reportedChecks.add("${RouterClient.hostOf(address)}:${check.code()}:${cause?.code}")) {
+            Telemetry.event("router_checked", buildMap {
+                put("result", check.code())
+                put("model", basic?.model.orEmpty().ifEmpty { "unknown" })
+                put("net", net.link.code())
+                put("gateway", gatewayMatch(address, net))
+                put("default_address", if (RouterClient.hostOf(address) == DEFAULT_ADDRESS) "yes" else "no")
+                cause?.let { put("cause", it.code) }
+                check.hint?.let { put("hint", it.code()) }
+                (failure as? RouterException)?.let { put("reason", loginFailureReason(it)) }
+                fingerprint?.let { putAll(it.params()) }
+            })
+        }
+        // «Попросить поддержать» можно и до входа: просьба должна назвать это устройство.
+        if (check.hint != null) lastTrouble = buildMap {
+            put("reason", "precheck")
+            put("model", basic?.model.orEmpty().ifEmpty { "unknown" })
+            check.hint?.let { put("hint", it.code()) }
+            fingerprint?.let { putAll(it.params()) }
+        }
+        return check
+    }
+
+    private suspend fun phoneNetwork(): NetworkContext = withContext(Dispatchers.IO) { runCatching { network() }.getOrDefault(NetworkContext.UNKNOWN) }
+
+    private suspend fun fingerprintOf(address: String): RouterFingerprint =
+        withContext(Dispatchers.IO) { runCatching { probeRouter(address) }.getOrDefault(RouterFingerprint.NONE) }
+
+    private class UnreachableTrouble(val hint: UnreachableHint, val cause: UnreachableCause, val fingerprint: RouterFingerprint?)
+
+    /** Почему роутер не ответил: по сети телефона, а если она в порядке — по тому, что отвечает на его адресе. */
+    private suspend fun unreachableTrouble(address: String, net: NetworkContext, io: String): UnreachableTrouble {
+        val base = unreachableHint(address, net)
+        val fingerprint = if (base == UnreachableHint.NotResponding || base == UnreachableHint.Generic) fingerprintOf(address) else null
+        val cause = unreachableCause(base, io, fingerprint)
+        return UnreachableTrouble(if (fingerprint != null) refineHint(base, fingerprint.vendor, cause) else base, cause, fingerprint)
     }
 
     suspend fun login() {
@@ -559,7 +637,7 @@ class RouterViewModel(
         }
         val step = { next: LoginStep -> state.update { if (attempt == loginAttempt && it.busy) it.copy(loginStep = next) else it } }
         // Телефон не в Wi-Fi, а адрес локальный: сразу просим подключиться, не дожидаясь таймаута соединения.
-        val net = withContext(Dispatchers.IO) { runCatching { network() }.getOrDefault(NetworkContext.UNKNOWN) }
+        val net = phoneNetwork()
         if (attempt != loginAttempt) return
         if (needsWifiBeforeLogin(s.address, net)) {
             loginFailed(RouterException.Unreachable, null, precheck = true)
@@ -701,15 +779,13 @@ class RouterViewModel(
         // Сеть телефона читается в фоне (обращение к системной службе); событие уходит следом, экран ждать не должен.
         val basic = failedClient?.basicTrace
         viewModelScope.launch {
-            val net = withContext(Dispatchers.IO) { runCatching { network() }.getOrDefault(NetworkContext.UNKNOWN) }
-            val baseHint = if (e is RouterException.Unreachable) unreachableHint(address, net) else null
+            val net = phoneNetwork()
             val unsupported = e is RouterException.UnsupportedRouter
             // Роутер не ответил по HTTPS, а телефон в его сети, или ответил, но не как Zyxel: смотрим, что это за устройство.
-            val fingerprint = if (unsupported || baseHint == UnreachableHint.NotResponding || baseHint == UnreachableHint.Generic) {
-                withContext(Dispatchers.IO) { runCatching { probeRouter(address) }.getOrDefault(RouterFingerprint.NONE) }
-            } else null
+            val trouble = if (e is RouterException.Unreachable) unreachableTrouble(address, net, trace?.ioError.orEmpty()) else null
+            val fingerprint = if (unsupported) fingerprintOf(address) else trouble?.fingerprint
             val vendor = fingerprint?.vendor
-            val hint = if (unsupported) unsupportedHint(model, fingerprint) else baseHint?.let { h -> vendor?.let { refineHint(h, it) } ?: h }
+            val hint = if (unsupported) unsupportedHint(model, fingerprint) else trouble?.hint
             val reason = loginFailureReason(e)
             if (fingerprint != null && fingerprinted.add(RouterClient.hostOf(address))) {
                 fingerprint.vendor.code.let { Telemetry.userProperty("router_vendor", it) }
@@ -748,6 +824,7 @@ class RouterViewModel(
                     if (e is RouterException.LoginRejected) put("detail", e.detail.take(40))
                     if (pause > 0) put("cooldown_s", pause / 1000)
                     hint?.let { put("hint", it.code()) }
+                    trouble?.let { put("cause", it.cause.code) }
                     vendor?.let { put("vendor", it.code) }
                     if (precheck) put("precheck", "no_wifi")
                     // Ответил как Zyxel, но модель не назвал: какие поля пришли — чтобы понять, что это за прошивка.

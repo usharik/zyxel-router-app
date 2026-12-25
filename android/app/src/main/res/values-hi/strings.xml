@@ -3,7 +3,6 @@
 <resources>
     <string name="app_name">Zyxel के लिए राउटर मैनेजर</string>
     <string name="connecting">राउटर से कनेक्ट हो रहा है…</string>
-    <string name="router_not_found">राउटर अभी तक नहीं मिला</string>
     <string name="field_address">राउटर का पता</string>
     <string name="field_user">यूज़रनेम</string>
     <string name="field_password">पासवर्ड</string>
@@ -370,6 +369,12 @@
     <string name="hint_open_wifi_settings">Wi-Fi सेटिंग खोलें</string>
     <string name="hint_not_zyxel">इस पते वाला डिवाइस %1$s राउटर जैसा लग रहा है. ऐप सिर्फ़ Zyxel राउटर के साथ काम करता है. अगर आपका Zyxel अलग डिवाइस है, तो उसका पता लिखें.</string>
     <string name="hint_zyxel_http_only">%1$s वाला Zyxel राउटर सिर्फ़ HTTP पर जवाब देता है, जबकि ऐप को HTTPS चाहिए. राउटर की रिमोट मैनेजमेंट सेटिंग में लोकल नेटवर्क से HTTPS ऐक्सेस चालू करें या उसका फ़र्मवेयर अपडेट करें.</string>
+    <string name="check_running">राउटर की जांच हो रही है…</string>
+    <string name="check_supported">यह राउटर सपोर्ट करता है</string>
+    <string name="check_unknown">राउटर की पहचान नहीं हो सकी. फिर भी साइन इन करके देख सकते हैं.</string>
+    <string name="check_again">फिर से जांचें</string>
+    <string name="hint_old_tls">%1$s वाला राउटर जवाब देता है, लेकिन सुरक्षित कनेक्शन नहीं बन रहा: शायद उसका फ़र्मवेयर पुराना एन्क्रिप्शन इस्तेमाल करता है. राउटर का फ़र्मवेयर अपडेट करके फिर कोशिश करें.</string>
+    <string name="hint_settings_closed">%1$s वाला राउटर इस फ़ोन को अपनी सेटिंग नहीं खोलने देता. ऐसा गेस्ट नेटवर्क, वाई-फ़ाई रिपीटर या किसी दूसरे फ़ोन के हॉटस्पॉट पर होता है. अपने Zyxel राउटर के मुख्य वाई-फ़ाई से कनेक्ट करें या उसका पता डालें.</string>
     <string name="hint_enter_address">दूसरा पता लिखें</string>
     <string name="hint_supported_routers">कौन से राउटर सपोर्ट होते हैं</string>
     <string name="supported_routers_text">वे Zyxel राउटर जिनका वेब इंटरफ़ेस https://पता पर खुलता है: VMG, EMG, EX, DX, PX, NR और EE सीरीज़. जांचे हुए मॉडल: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50. Keenetic राउटर (पहले ZyXEL Keenetic) सपोर्ट नहीं होते.</string>

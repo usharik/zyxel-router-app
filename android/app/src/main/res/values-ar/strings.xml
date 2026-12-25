@@ -3,7 +3,6 @@
 <resources>
     <string name="app_name">مدير الراوتر لأجهزة Zyxel</string>
     <string name="connecting">جارٍ الاتصال بالراوتر…</string>
-    <string name="router_not_found">لم يُعثر على الراوتر بعد</string>
     <string name="field_address">عنوان الراوتر</string>
     <string name="field_user">اسم المستخدم</string>
     <string name="field_password">كلمة المرور</string>
@@ -394,6 +393,12 @@
     <string name="hint_open_wifi_settings">فتح إعدادات Wi-Fi</string>
     <string name="hint_not_zyxel">يبدو أن الجهاز على هذا العنوان راوتر من ⁨%1$s⁩. يعمل التطبيق فقط مع راوترات Zyxel. إذا كان راوتر Zyxel لديك جهازًا منفصلًا، فأدخل عنوانه.</string>
     <string name="hint_zyxel_http_only">راوتر Zyxel على العنوان ⁨%1$s⁩ يستجيب عبر HTTP فقط، لكن التطبيق يحتاج إلى HTTPS. فعّل الوصول عبر HTTPS من الشبكة المحلية في إعدادات الإدارة عن بُعد في الراوتر أو حدّث برنامجه الثابت.</string>
+    <string name="check_running">جارٍ فحص الراوتر…</string>
+    <string name="check_supported">هذا الراوتر مدعوم</string>
+    <string name="check_unknown">تعذّر التعرّف على الراوتر. لا يزال بإمكانك محاولة تسجيل الدخول.</string>
+    <string name="check_again">إعادة الفحص</string>
+    <string name="hint_old_tls">الراوتر على العنوان ⁨%1$s⁩ يستجيب، لكن تعذّر إنشاء اتصال آمن: على الأرجح يستخدم برنامجه الثابت تشفيرًا قديمًا. حدّث البرنامج الثابت للراوتر ثم حاول مرة أخرى.</string>
+    <string name="hint_settings_closed">الراوتر على العنوان ⁨%1$s⁩ لا يتيح إعداداته لهذا الهاتف. يحدث ذلك في شبكة الضيوف، أو خلف مقوّي Wi-Fi، أو عند الاتصال بنقطة اتصال هاتف آخر. اتصل بشبكة Wi-Fi الرئيسية لراوتر Zyxel أو أدخل عنوانه.</string>
     <string name="hint_enter_address">إدخال عنوان آخر</string>
     <string name="hint_supported_routers">الراوترات المدعومة</string>
     <string name="supported_routers_text">راوترات Zyxel التي تُفتح واجهة الويب فيها على عنوان يبدأ بـ ⁨https://⁩: سلاسل VMG وEMG وEX وDX وPX وNR وEE. تم التأكد من: ⁨EMG3525-T50B/T50C⁩، ⁨EX3300-T0⁩، ⁨EX5601-T1⁩، ⁨DX3301-T0⁩، ⁨EE3100-00⁩، ⁨NR5103EV3⁩، ⁨PX3321-T1⁩، ⁨VMG3927-T50K⁩، ⁨VMG8623-T50B⁩، ⁨VMG8825-T50⁩. راوترات Keenetic (سابقًا ZyXEL Keenetic) غير مدعومة.</string>

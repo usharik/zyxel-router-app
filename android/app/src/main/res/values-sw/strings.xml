@@ -3,7 +3,6 @@
 <resources>
     <string name="app_name">Kidhibiti cha Ruta kwa Zyxel</string>
     <string name="connecting">Inaunganisha kwenye ruta…</string>
-    <string name="router_not_found">Ruta bado haijapatikana</string>
     <string name="field_address">Anwani ya ruta</string>
     <string name="field_user">Jina la mtumiaji</string>
     <string name="field_password">Nenosiri</string>
@@ -370,6 +369,12 @@
     <string name="hint_open_wifi_settings">Fungua mipangilio ya Wi-Fi</string>
     <string name="hint_not_zyxel">Kifaa kilicho kwenye anwani hii kinaonekana kuwa ruta ya %1$s. Programu inafanya kazi na ruta za Zyxel pekee. Ikiwa Zyxel yako ni kifaa tofauti, weka anwani yake.</string>
     <string name="hint_zyxel_http_only">Ruta ya Zyxel iliyo kwenye %1$s inajibu kupitia HTTP pekee, lakini programu inahitaji HTTPS. Washa ufikiaji wa HTTPS kutoka mtandao wa ndani kwenye mipangilio ya usimamizi wa mbali ya ruta au sasisha programu dhibiti yake.</string>
+    <string name="check_running">Inakagua ruta…</string>
+    <string name="check_supported">Ruta hii inatumika</string>
+    <string name="check_unknown">Ruta haikutambuliwa. Bado unaweza kujaribu kuingia.</string>
+    <string name="check_again">Kagua tena</string>
+    <string name="hint_old_tls">Ruta iliyo kwenye %1$s inajibu, lakini muunganisho salama haupatikani: huenda programu dhibiti yake inatumia usimbaji wa zamani. Sasisha programu dhibiti ya ruta kisha ujaribu tena.</string>
+    <string name="hint_settings_closed">Ruta iliyo kwenye %1$s haifungui mipangilio yake kwa simu hii. Hutokea kwenye mtandao wa wageni, nyuma ya kirudia mawimbi cha Wi-Fi au kwenye mtandaopepe wa simu nyingine. Unganisha kwenye mtandao mkuu wa Wi-Fi wa ruta yako ya Zyxel au weka anwani yake.</string>
     <string name="hint_enter_address">Weka anwani nyingine</string>
     <string name="hint_supported_routers">Ruta zinazofanya kazi na programu</string>
     <string name="supported_routers_text">Ruta za Zyxel ambazo kiolesura chake cha wavuti hufunguka kwenye https://anwani: mfululizo wa VMG, EMG, EX, DX, PX, NR na EE. Zimethibitishwa: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50. Ruta za Keenetic (zamani ZyXEL Keenetic) hazitumiki.</string>
