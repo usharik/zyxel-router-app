@@ -9,6 +9,12 @@
     <string name="hide_password">Приховати пароль</string>
     <string name="show_password">Показати пароль</string>
     <string name="remember_password">Запам\'ятати пароль</string>
+    <string name="password_help">Де взяти пароль?</string>
+    <string name="password_help_text">Подивіться наліпку на дні або задній стінці роутера. Потрібен пароль від налаштувань роутера: він надрукований поруч з іменем користувача (зазвичай admin). Пароль Wi-Fi, з яким підключають телефони, — інший.</string>
+    <string name="password_help_sample">Приклад наліпки; ваша може виглядати інакше</string>
+    <string name="password_help_needed">Введіть тут цей</string>
+    <string name="password_help_wifi">Лише для Wi-Fi, тут не підійде</string>
+    <string name="password_help_changed">Якщо пароль з наліпки не підходить, його змінили під час налаштування або це зробив провайдер. Запитайте в того, хто налаштовував роутер, або в провайдера.</string>
     <string name="trust_new_certificate">Довіряти новому сертифікату</string>
     <string name="sign_in">Увійти</string>
     <string name="tab_overview">Огляд</string>
@@ -197,7 +203,7 @@
     <string name="log_empty">Записів немає</string>
     <string name="err_bad_address">Вкажіть локальну IP-адресу роутера, наприклад 192.168.1.1.</string>
     <string name="err_invalid_credentials">Неправильне ім\'я користувача або пароль. Потрібен пароль від самого роутера, а не від Wi-Fi; часто він указаний на наліпці роутера.</string>
-    <string name="err_locked">Роутер тимчасово заблокував вхід. Зачекайте %1$d с.</string>
+    <string name="err_locked">Після кількох неправильних паролів роутер тимчасово нікого не пускає. Спробуйте знову через %1$s. Раніші спроби можуть продовжити блокування; поки перевірте пароль на наліпці роутера.</string>
     <string name="err_session_expired">Сесія завершилась. Увійдіть знову.</string>
     <string name="err_session_refreshed">Сесію оновлено. Повторіть дію.</string>
     <string name="err_unreachable">Роутер недоступний. Перевірте підключення до його мережі.</string>

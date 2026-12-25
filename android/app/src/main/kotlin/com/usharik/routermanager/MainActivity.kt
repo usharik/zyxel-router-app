@@ -343,6 +343,7 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
                 }
             },
         )
+        PasswordHelp(s.passwordTrouble)
         SwitchRow(stringResource(R.string.remember_password), s.remember) { v -> vm.edit { it.copy(remember = v) } }
         // TalkBack зачитывает ошибку входа сразу, как она появилась.
         s.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
@@ -371,6 +372,63 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
             Text(stringResource(R.string.privacy_policy), style = MaterialTheme.typography.bodySmall)
         }
     } }
+}
+
+/**
+ * «Где найти пароль»: что искать на наклейке и чем этот пароль отличается от пароля Wi-Fi. После отказа из-за пароля
+ * ([trouble]) раскрывается само.
+ */
+@Composable
+internal fun PasswordHelp(trouble: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(trouble) {
+        if (trouble && !open) {
+            open = true
+            Telemetry.event("password_help_shown", mapOf("source" to "error"))
+        }
+    }
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        TextButton({
+            if (!open) Telemetry.event("password_help_shown", mapOf("source" to "tap"))
+            open = !open
+        }) {
+            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.password_help))
+        }
+        if (open) {
+            Text(stringResource(R.string.password_help_text), style = MaterialTheme.typography.bodyMedium)
+            SampleLabel()
+            Text(stringResource(R.string.password_help_changed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Пример наклейки. Надписи на ней английские, как на самих роутерах; пояснения рядом — на языке приложения. */
+@Composable
+private fun SampleLabel() {
+    val scheme = MaterialTheme.colorScheme
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.password_help_sample), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+            LabelLine("User name: admin")
+            LabelLine("Login password: ••••••••", stringResource(R.string.password_help_needed), Green, Icons.Default.CheckCircle)
+            LabelLine("Wi-Fi name (SSID): ••••••")
+            LabelLine("Wi-Fi key: ••••••••", stringResource(R.string.password_help_wifi), scheme.error, Icons.Default.Close)
+        }
+    }
+}
+
+@Composable
+private fun LabelLine(printed: String, note: String? = null, color: Color = Color.Unspecified, icon: ImageVector? = null) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Text(ltr(printed), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        if (note != null && icon != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(16.dp), color)
+            Spacer(Modifier.width(6.dp))
+            Text(note, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 /**

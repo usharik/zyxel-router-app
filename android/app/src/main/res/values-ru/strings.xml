@@ -9,6 +9,12 @@
     <string name="hide_password">Скрыть пароль</string>
     <string name="show_password">Показать пароль</string>
     <string name="remember_password">Запомнить пароль</string>
+    <string name="password_help">Где взять пароль?</string>
+    <string name="password_help_text">Посмотрите наклейку на дне или задней стенке роутера. Нужен пароль от настроек роутера: он напечатан рядом с именем пользователя (обычно admin). Пароль Wi-Fi, с которым подключают телефоны, — другой.</string>
+    <string name="password_help_sample">Пример наклейки; ваша может выглядеть иначе</string>
+    <string name="password_help_needed">Введите здесь этот</string>
+    <string name="password_help_wifi">Только для Wi-Fi, здесь не подойдёт</string>
+    <string name="password_help_changed">Если пароль с наклейки не подходит, его сменили при настройке или это сделал провайдер. Спросите у того, кто настраивал роутер, или у провайдера.</string>
     <string name="trust_new_certificate">Доверять новому сертификату</string>
     <string name="sign_in">Войти</string>
     <string name="tab_overview">Обзор</string>
@@ -197,7 +203,7 @@
     <string name="log_empty">Записей нет</string>
     <string name="err_bad_address">Укажите локальный IP-адрес роутера, например 192.168.1.1.</string>
     <string name="err_invalid_credentials">Неверное имя пользователя или пароль. Нужен пароль от самого роутера, а не от Wi-Fi; часто он указан на наклейке роутера.</string>
-    <string name="err_locked">Роутер временно заблокировал вход. Подождите %1$d с.</string>
+    <string name="err_locked">После нескольких неверных паролей роутер временно не пускает никого. Попробуйте снова через %1$s. Более ранние попытки могут продлить блокировку; пока проверьте пароль на наклейке роутера.</string>
     <string name="err_session_expired">Сессия истекла. Войдите снова.</string>
     <string name="err_session_refreshed">Сессия обновлена. Повторите действие.</string>
     <string name="err_unreachable">Роутер недоступен. Проверьте подключение к его сети.</string>

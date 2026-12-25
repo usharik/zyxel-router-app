@@ -9,6 +9,12 @@
     <string name="hide_password">Skrýt heslo</string>
     <string name="show_password">Zobrazit heslo</string>
     <string name="remember_password">Zapamatovat heslo</string>
+    <string name="password_help">Kde najdu heslo?</string>
+    <string name="password_help_text">Podívejte se na štítek na spodní nebo zadní straně routeru. Potřebujete heslo k nastavení routeru: je vytištěné vedle uživatelského jména (obvykle admin). Heslo k Wi-Fi, kterým připojujete telefony, je jiné.</string>
+    <string name="password_help_sample">Příklad štítku; váš může vypadat jinak</string>
+    <string name="password_help_needed">Sem zadejte toto</string>
+    <string name="password_help_wifi">Jen pro Wi-Fi, tady nefunguje</string>
+    <string name="password_help_changed">Pokud heslo ze štítku nefunguje, bylo změněno při nastavování nebo ho změnil poskytovatel internetu. Zeptejte se toho, kdo router nastavoval, nebo poskytovatele.</string>
     <string name="trust_new_certificate">Důvěřovat novému certifikátu</string>
     <string name="sign_in">Přihlásit se</string>
     <string name="tab_overview">Přehled</string>
@@ -197,7 +203,7 @@
     <string name="log_empty">Žádné záznamy</string>
     <string name="err_bad_address">Zadejte místní IP adresu routeru, například 192.168.1.1.</string>
     <string name="err_invalid_credentials">Nesprávné uživatelské jméno nebo heslo. Zadejte heslo k samotnému routeru, ne k Wi-Fi; často je na štítku routeru.</string>
-    <string name="err_locked">Router dočasně zablokoval přihlášení. Počkejte %1$d s.</string>
+    <string name="err_locked">Po několika chybných heslech router na čas zablokoval přihlášení. Zkuste to znovu za %1$s. Dřívější pokusy mohou blokování prodloužit; zatím zkontrolujte heslo na štítku routeru.</string>
     <string name="err_session_expired">Relace vypršela. Přihlaste se znovu.</string>
     <string name="err_session_refreshed">Relace byla obnovena. Zopakujte akci.</string>
     <string name="err_unreachable">Router není dostupný. Zkontrolujte připojení k jeho síti.</string>

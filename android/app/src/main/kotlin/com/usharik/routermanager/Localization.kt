@@ -18,7 +18,7 @@ import java.util.Locale
 fun routerErrorText(res: Resources, e: Throwable): String = when (e) {
     is RouterException.BadAddress -> res.getString(R.string.err_bad_address)
     is RouterException.InvalidCredentials -> res.getString(R.string.err_invalid_credentials)
-    is RouterException.Locked -> res.getString(R.string.err_locked, e.seconds)
+    is RouterException.Locked -> res.getString(R.string.err_locked, waitText(res, lockSeconds(e.seconds)))
     is RouterException.SessionExpired -> res.getString(R.string.err_session_expired)
     is RouterException.SessionRefreshed -> res.getString(R.string.err_session_refreshed)
     is RouterException.Unreachable -> res.getString(R.string.err_unreachable)
@@ -40,6 +40,10 @@ fun routerErrorText(res: Resources, e: Throwable): String = when (e) {
     is RouterException.CertificateChanged -> res.getString(R.string.err_certificate_changed)
     else -> res.getString(R.string.err_unexpected, e::class.simpleName ?: "Exception")
 }
+
+/** Ожидание словами: до минуты — в секундах, дольше — в минутах с округлением вверх («5 мин», а не «300 с»). */
+internal fun waitText(res: Resources, seconds: Int): String =
+    if (seconds < 60) res.getString(R.string.duration_s, seconds) else res.getString(R.string.duration_m, (seconds + 59) / 60)
 
 @Composable
 @ReadOnlyComposable

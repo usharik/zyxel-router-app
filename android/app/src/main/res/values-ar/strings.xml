@@ -9,6 +9,12 @@
     <string name="hide_password">إخفاء كلمة المرور</string>
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="remember_password">تذكّر كلمة المرور</string>
+    <string name="password_help">أين أجد كلمة المرور؟</string>
+    <string name="password_help_text">انظر إلى الملصق أسفل الراوتر أو على ظهره. المطلوب كلمة مرور إعدادات الراوتر، وهي مطبوعة بجانب اسم المستخدم (غالبًا ⁨admin⁩). أما كلمة مرور Wi-Fi التي تتصل بها الهواتف فهي كلمة أخرى.</string>
+    <string name="password_help_sample">مثال على ملصق، وقد يبدو ملصقك مختلفًا</string>
+    <string name="password_help_needed">أدخل هذه هنا</string>
+    <string name="password_help_wifi">لشبكة Wi-Fi فقط، لا تعمل هنا</string>
+    <string name="password_help_changed">إذا لم تعمل كلمة المرور المطبوعة على الملصق، فقد تغيّرت أثناء الإعداد أو غيّرها مزوّد الإنترنت. اسأل من أعدّ الراوتر أو مزوّد الخدمة.</string>
     <string name="trust_new_certificate">الوثوق بالشهادة الجديدة</string>
     <string name="sign_in">تسجيل الدخول</string>
     <string name="tab_overview">الملخص</string>
@@ -197,7 +203,7 @@
     <string name="log_empty">لا توجد إدخالات</string>
     <string name="err_bad_address">أدخل عنوان IP المحلي للراوتر، مثل ⁨192.168.1.1⁩.</string>
     <string name="err_invalid_credentials">اسم المستخدم أو كلمة المرور غير صحيحة. المطلوب كلمة مرور الراوتر نفسه وليست كلمة مرور Wi-Fi، وغالبًا ما تكون مطبوعة على ملصق الراوتر.</string>
-    <string name="err_locked">حظر الراوتر تسجيل الدخول مؤقتًا. انتظر %1$d ث.</string>
+    <string name="err_locked">بعد عدة كلمات مرور خاطئة حظر الراوتر تسجيل الدخول مؤقتًا. حاول مرة أخرى بعد ⁨%1$s⁩. المحاولة قبل ذلك قد تطيل الحظر؛ في هذه الأثناء تحقق من كلمة المرور على ملصق الراوتر.</string>
     <string name="err_session_expired">انتهت الجلسة. سجّل الدخول مرة أخرى.</string>
     <string name="err_session_refreshed">تم تجديد الجلسة. كرّر الإجراء.</string>
     <string name="err_unreachable">تعذّر الوصول إلى الراوتر. تأكد من أنك متصل بشبكته.</string>

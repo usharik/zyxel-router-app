@@ -63,6 +63,11 @@ class CredentialStore(context: Context) {
         get() = prefs.getLong("locked_until", 0)
         set(value) = prefs.edit { putLong("locked_until", value) }
 
+    /** Какой адрес заблокировал вход; пусто — запись версии 1.8.0 и старше, адрес неизвестен. */
+    var lockedHost: String
+        get() = prefs.getString("locked_host", "")!!
+        set(value) = prefs.edit { putString("locked_host", value) }
+
     /** Отпечатки сертификатов роутеров по адресу; новый закрепляет «Доверять новому сертификату». */
     val pins: CertificatePins = object : CertificatePins {
         override fun get(host: String) = prefs.getString("cert:$host", null)

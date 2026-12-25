@@ -9,6 +9,12 @@
     <string name="hide_password">Passwort verbergen</string>
     <string name="show_password">Passwort anzeigen</string>
     <string name="remember_password">Passwort speichern</string>
+    <string name="password_help">Wo finde ich das Passwort?</string>
+    <string name="password_help_text">Sehen Sie auf dem Aufkleber an der Unter- oder Rückseite des Routers nach. Gebraucht wird das Passwort für die Router-Einstellungen: Es steht neben dem Benutzernamen (meist admin). Das WLAN-Passwort, mit dem Sie Telefone verbinden, ist ein anderes.</string>
+    <string name="password_help_sample">Beispiel für einen Aufkleber; Ihrer kann anders aussehen</string>
+    <string name="password_help_needed">Dieses hier eingeben</string>
+    <string name="password_help_wifi">Nur fürs WLAN, funktioniert hier nicht</string>
+    <string name="password_help_changed">Wenn das Passwort vom Aufkleber nicht passt, wurde es bei der Einrichtung oder vom Internetanbieter geändert. Fragen Sie die Person, die den Router eingerichtet hat, oder den Anbieter.</string>
     <string name="trust_new_certificate">Neuem Zertifikat vertrauen</string>
     <string name="sign_in">Anmelden</string>
     <string name="tab_overview">Übersicht</string>
@@ -197,7 +203,7 @@
     <string name="log_empty">Keine Einträge</string>
     <string name="err_bad_address">Geben Sie die lokale IP-Adresse des Routers ein, z. B. 192.168.1.1.</string>
     <string name="err_invalid_credentials">Falscher Benutzername oder falsches Passwort. Gemeint ist das Passwort des Routers, nicht das WLAN-Passwort; oft steht es auf dem Aufkleber des Routers.</string>
-    <string name="err_locked">Der Router hat die Anmeldung vorübergehend gesperrt. Warten Sie %1$d s.</string>
+    <string name="err_locked">Nach mehreren falschen Passwörtern hat der Router die Anmeldung vorübergehend gesperrt. Versuchen Sie es in %1$s erneut. Frühere Versuche können die Sperre verlängern; prüfen Sie solange das Passwort auf dem Aufkleber des Routers.</string>
     <string name="err_session_expired">Sitzung abgelaufen. Melden Sie sich erneut an.</string>
     <string name="err_session_refreshed">Die Sitzung wurde erneuert. Wiederholen Sie die Aktion.</string>
     <string name="err_unreachable">Der Router ist nicht erreichbar. Prüfen Sie die Verbindung zu seinem Netzwerk.</string>
