@@ -50,6 +50,40 @@ object RemoveAdsOffers {
     }
 }
 
+/** Почему покупку сейчас не сделать: от этого зависит, что посоветовать пользователю. */
+enum class PurchaseProblem {
+    /** Google Play не продаёт на этом телефоне или этому аккаунту (нет аккаунта, страна, старый Play). */
+    BILLING_UNAVAILABLE,
+    /** Play на связи, но этого товара аккаунту не предлагает. */
+    NO_PRODUCT,
+    /** Нет связи с Play или временный сбой: стоит повторить. */
+    PLAY_ERROR,
+}
+
+/** Что происходит с начатой покупкой, для сообщения внизу экрана. */
+sealed interface PurchaseNotice {
+    data object Loading : PurchaseNotice
+    data class Failed(val problem: PurchaseProblem) : PurchaseNotice
+}
+
+object RemoveAdsLoading {
+    /** Сколько ждать Play после нажатия «Отключить рекламу», если цена ещё не загружена. */
+    const val BUY_TIMEOUT_MS = 15_000L
+    /** Пауза между попытками, пока пользователь ждёт. */
+    const val BUY_RETRY_MS = 2_000L
+    private val BACKGROUND_RETRIES = listOf(3_000L, 15_000L, 60_000L)
+
+    /** Через сколько повторить загрузку цены в фоне после [failures] неудач подряд; null — ждать возвращения в приложение. */
+    fun retryDelayMs(failures: Int): Long? = BACKGROUND_RETRIES.getOrNull(failures - 1)
+
+    /** Причина по коду ответа Play ([com.android.billingclient.api.BillingClient.BillingResponseCode]); null — ответа не было. */
+    fun problem(responseCode: Int?): PurchaseProblem = when (responseCode) {
+        3, -2 -> PurchaseProblem.BILLING_UNAVAILABLE   // BILLING_UNAVAILABLE, FEATURE_NOT_SUPPORTED
+        4 -> PurchaseProblem.NO_PRODUCT                // ITEM_UNAVAILABLE
+        else -> PurchaseProblem.PLAY_ERROR
+    }
+}
+
 object RemoveAdsPurchases {
     /**
      * Новое значение «без рекламы». Покупку выдаёт любой ответ, а отзывает (возврат денег) только полный список

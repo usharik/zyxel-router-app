@@ -107,11 +107,11 @@ class AdsController(app: Application, val purchases: PlayPurchases, val pacing: 
         }
     }
 
-    fun buyRemoveAds(activity: Activity, source: String): Boolean {
+    fun buyRemoveAds(activity: Activity, source: String) {
         // Ответ на предложение после рекламы засчитывается сразу; карточка на «Обзоре» остаётся, если покупку отменили.
         if (source != "card") pacing.offerHandled(purchases.offer.value.sale?.offerId)
         afterAdOffer = false
-        return purchases.launchRemoveAds(activity, source)
+        purchases.launchRemoveAds(activity, source)
     }
 
     fun dismissOffer() {
