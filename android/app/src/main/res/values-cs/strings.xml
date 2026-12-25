@@ -241,6 +241,7 @@
     <string-array name="bytes_units"><item>B</item><item>kB</item><item>MB</item><item>GB</item><item>TB</item></string-array>
     <string name="share">Sdílet</string>
     <string name="share_wifi">Sdílet síť %1$s</string>
+    <string name="quick_wifi_qr">QR kód Wi-Fi</string>
     <string name="share_wifi_chooser">Sdílet síť Wi-Fi</string>
     <string name="share_wifi_unsupported">Síť s podnikovým zabezpečením (802.1X): přes QR kód se k ní připojit nelze.</string>
     <string name="share_wifi_qr_description">QR kód pro připojení k síti %1$s</string>

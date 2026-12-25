@@ -464,6 +464,8 @@ private fun FieldLabel(text: String) = Text(text, maxLines = 1, overflow = TextO
 @Composable
 private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    /** «Заблокировать интернет» на «Обзоре» открывает список устройств сразу в режиме выбора. */
+    var selectDevices by rememberSaveable { mutableStateOf(false) }
     var reportedTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf(false) }
@@ -627,9 +629,9 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
                         // О скидке — всем сразу и один раз на скидку; без неё — по обычному расписанию.
                         val due = offer.sale?.let { sale -> AdPacing.saleOfferDue(pacing, sale.offerId) } ?: AdPacing.offerDue(pacing, AdPacingStore.now())
                         val showOffer = adsActive && canOffer && offer.formattedPrice != null && due
-                        Overview(it, s.updatedAt, s.drops, if (showOffer) ({ RemoveAdsCard(offer, { buyRemoveAds("card") }, ads::dismissOffer) }) else null)
+                        Overview(it, vm, s.updatedAt, s.drops, onWifi = { tab = 2 }, onBlock = { selectDevices = true; tab = 1 }, offerCard = if (showOffer) ({ RemoveAdsCard(offer, { buyRemoveAds("card") }, ads::dismissOffer) }) else null)
                     }
-                    1 -> s.snapshot?.let { Devices(s, vm) }
+                    1 -> s.snapshot?.let { Devices(s, vm, selectDevices) { selectDevices = false } }
                     2 -> s.snapshot?.let { Wifi(it, vm) }
                     3 -> ParentalScreen(s, vm)
                     4 -> RoutingScreen(s, vm)
@@ -689,8 +691,16 @@ private fun InfoRow(label: String, value: String, valueColor: Color = Color.Unsp
 }
 
 @Composable
-private fun Overview(s: RouterSnapshot, updatedAt: Long, drops: List<ConnectionDrop>, offerCard: (@Composable () -> Unit)?) {
+private fun Overview(
+    s: RouterSnapshot, vm: RouterViewModel, updatedAt: Long, drops: List<ConnectionDrop>,
+    onWifi: () -> Unit, onBlock: () -> Unit, offerCard: (@Composable () -> Unit)?,
+) {
+    var sharing by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        QuickActions(
+            onQr = if (s.wifi.isEmpty()) null else ({ quickShareNetwork(s.wifi)?.let { sharing = shareKey(it) } ?: onWifi() }),
+            onBlock = if (s.devices.any { it.mac.isNotEmpty() }) onBlock else null,
+        )
         SectionCard(stringResource(R.string.section_internet)) {
             InfoRow(stringResource(R.string.status), if (s.internetUp) stringResource(R.string.connected) else stringResource(R.string.not_connected), if (s.internetUp) Green else MaterialTheme.colorScheme.error)
             InfoRow(stringResource(R.string.external_ip), s.wanIP.ifEmpty { "—" })
@@ -716,6 +726,28 @@ private fun Overview(s: RouterSnapshot, updatedAt: Long, drops: List<ConnectionD
             InfoRow(stringResource(R.string.updated), android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(Date(updatedAt)))
         }
         offerCard?.invoke()
+    }
+    sharing?.let { key ->
+        val network = s.wifi.firstOrNull { shareKey(it) == key }
+        if (network != null) WifiShareDialog(network, vm) { sharing = null } else WifiGoneDialog { sharing = null }
+    }
+}
+
+/** Самые нужные дела — первыми на «Обзоре»: на вкладках «Wi-Fi» и «Устройства» их ещё надо найти. */
+@Composable
+internal fun QuickActions(onQr: (() -> Unit)?, onBlock: (() -> Unit)?) {
+    if (onQr == null && onBlock == null) return
+    // На узком экране и при крупном шрифте кнопки встают одна под другой.
+    FlowRow(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        @Composable
+        fun action(name: String, icon: ImageVector, label: String, onClick: () -> Unit) =
+            FilledTonalButton({ Telemetry.event("quick_action", mapOf("action" to name)); onClick() }, Modifier.weight(1f).widthIn(min = 150.dp).heightIn(min = 56.dp)) {
+                Icon(icon, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(label, textAlign = TextAlign.Center)
+            }
+        onQr?.let { action("wifi_qr", Icons.Default.QrCode2, stringResource(R.string.quick_wifi_qr), it) }
+        onBlock?.let { action("block_internet", Icons.Default.Block, stringResource(R.string.block_internet), it) }
     }
 }
 
@@ -906,7 +938,7 @@ private fun deviceIcon(d: RouterDevice): ImageVector = when (d.type) {
 private fun deviceKey(d: RouterDevice) = d.mac.ifEmpty { d.name + d.ip }
 
 @Composable
-internal fun Devices(state: UiState, vm: RouterViewModel) {
+internal fun Devices(state: UiState, vm: RouterViewModel, startSelecting: Boolean = false, onSelectingStarted: () -> Unit = {}) {
     val s = state.snapshot ?: return
     var query by rememberSaveable { mutableStateOf("") }
     var onlineOnly by rememberSaveable { mutableStateOf(false) }   // по умолчанию показываем и офлайн
@@ -915,6 +947,7 @@ internal fun Devices(state: UiState, vm: RouterViewModel) {
     // Выбор нескольких устройств: блокировать десятки по одному через карточку — минуты работы.
     var selecting by rememberSaveable { mutableStateOf(false) }
     val chosen = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { emptyList<String>().toMutableStateList() }
+    LaunchedEffect(startSelecting) { if (startSelecting) { selecting = state.blockingLeft == 0; onSelectingStarted() } }
     var confirmMany by rememberSaveable { mutableStateOf(false) }
     val ownIps = remember { ownAddresses() }
     // Первое открытие списка за вход — спрашиваем устройства о них самих; повтор — по кнопке.

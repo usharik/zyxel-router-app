@@ -65,3 +65,11 @@ internal fun qrEscape(value: String): String = buildString {
         append(ch)
     }
 }
+
+/**
+ * Сеть для кнопки «QR-код Wi-Fi» на «Обзоре»: основная включённая, если имя у них одно (2,4 и 5 ГГц обычно называются
+ * одинаково). null — выбирать надо самому, на вкладке «Wi-Fi».
+ */
+internal fun quickShareNetwork(wifi: List<WifiNetwork>): WifiNetwork? =
+    wifi.filter { it.enabled && !it.guest && WifiSecurity.parse(it.security) != WifiSecurity.ENTERPRISE }
+        .takeIf { list -> list.map { it.ssid }.distinct().size == 1 }?.first()

@@ -126,6 +126,15 @@ class LayoutFitTest(private val widthDp: Int, private val fontScale: Float, priv
         }
     }
 
+    @Test fun quickActionsStayOnScreen() {
+        show { QuickActions({}, {}) }
+        val parent = rule.onNodeWithTag("parent").getBoundsInRoot()
+        listOf(R.string.quick_wifi_qr, R.string.block_internet).map(res::getString).forEach {
+            val b = rule.onNodeWithText(it).getBoundsInRoot()
+            assertTrue("«$it» за краем", b.right <= parent.right + 1.dp && b.left >= parent.left)
+        }
+    }
+
     @Test fun timeButtonsAreNotClipped() {
         show { TimeRangeButtons("00:00", "23:59", {}, {}) }
         val half = widthPx("parent") / 2

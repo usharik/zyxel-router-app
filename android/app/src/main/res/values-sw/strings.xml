@@ -233,6 +233,7 @@
     <string-array name="bytes_units"><item>B</item><item>KB</item><item>MB</item><item>GB</item><item>TB</item></string-array>
     <string name="share">Shiriki</string>
     <string name="share_wifi">Shiriki mtandao %1$s</string>
+    <string name="quick_wifi_qr">Msimbo wa QR wa Wi-Fi</string>
     <string name="share_wifi_chooser">Shiriki mtandao wa Wi-Fi</string>
     <string name="share_wifi_unsupported">Mtandao huu unatumia usalama wa mashirika (802.1X): hauwezi kuunganishwa kwa msimbo wa QR.</string>
     <string name="share_wifi_qr_description">Msimbo wa QR wa kujiunga na %1$s</string>
