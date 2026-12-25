@@ -1,0 +1,23 @@
+Neoficiální aplikace pro správu domácího routeru Zyxel z telefonu, přímo přes vaši domácí síť.
+
+Funguje s modely: EMG3525-T50B, EMG3525-T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50.
+
+Před instalací ověřte: stránka routeru se musí otevřít na adrese https:// (obvykle https://192.168.1.1) a potřebujete heslo k samotnému routeru, ne heslo k Wi-Fi. Starší modely Zyxel, které se otevírají jen přes http://, routery Keenetic a jiných značek nejsou podporovány.
+
+• Přehled: stav internetu, veřejná IP, rychlost linky, doba běhu.
+• Zařízení: všichni v síti s typem, signálem Wi-Fi, přenesenými daty, IP a MAC. Odpojená zařízení zůstávají v seznamu. Neznámá zařízení rozpozná podle výrobce a podle toho, co o sobě sama sdělí v síti: název, model, služby.
+• Sítě Wi-Fi: pásmo, kanál, zabezpečení, sítě pro hosty.
+• QR kód pro kteroukoli síť včetně sítě pro hosty: heslo se z routeru načte jen na vaši žádost a odejde jen do aplikace, kterou zvolíte.
+• Rodičovská kontrola: rozvrhy podle dnů a času pro vybraná zařízení, zapnutí a vypnutí jedním klepnutím.
+• Trasy a systémový protokol routeru se statistikou po dnech, týdnech a měsících.
+• Restart routeru.
+
+Bez cloudu a bez účtu: seznam zařízení, nastavení sítí, hesla ani protokol routeru neopustí telefon, pokud je sami nesdílíte. Heslo k routeru je uložené šifrovaně pouze v telefonu.
+
+Nemáte router po ruce? Na přihlašovací obrazovce klepněte na „Vyzkoušet bez routeru“ a prohlédněte si aplikaci na vestavěných ukázkových datech.
+
+Měla by fungovat i s dalšími modely se stejným webovým rozhraním: VMG3625-T50B, VMG4005-B50A, AX7501-B0, NR5103E, NR5307, NR7101, NR7102, NR7302, FWA505, FWA510, FWA710, LTE3202-M437, LTE5398-M904, LTE7490-M904. Dostupné funkce závisí na modelu a firmwaru. Pokud váš model nefunguje, můžete z aplikace poslat žádost o jeho podporu.
+
+Aplikace je zdarma s reklamami; jednorázový nákup je vypne.
+
+Zyxel je ochranná známka společnosti Zyxel Networks Corporation. Aplikace není se společností Zyxel spojena ani jí schválena.
