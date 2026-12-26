@@ -125,7 +125,7 @@ dependencies {
     implementation("com.android.billingclient:billing-ktx:9.2.1")
     implementation("com.google.android.play:review-ktx:2.0.2")
     // QR-код сети Wi-Fi: только кодировщик, без камеры и сканера.
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213")   // настоящий JSON для JVM-тестов разбора
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
