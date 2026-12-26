@@ -66,6 +66,19 @@ class AppFlowTest {
     private fun waitForText(text: String) =
         rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
+    /** После отказа причина видна у поля пароля, а «Где взять пароль» раскрывается под ней. */
+    @Test fun wrongPasswordIsExplainedNextToTheField() {
+        refuse = true
+        waitForText(s(R.string.password_help))
+        rule.onNode(hasText(s(R.string.field_password)) and hasSetTextAction()).performTextInput("wrong")
+        rule.onNodeWithText(s(R.string.sign_in)).performScrollTo().performClick()
+        waitForText(s(R.string.err_invalid_credentials))
+        // Подсказка раскрылась сама и стоит под ошибкой, а не вместо неё.
+        val error = rule.onNodeWithText(s(R.string.err_invalid_credentials)).fetchSemanticsNode().positionInRoot.y
+        val help = rule.onNodeWithText(s(R.string.password_help_text)).fetchSemanticsNode().positionInRoot.y
+        assertTrue("ошибка выше подсказки", error < help)
+    }
+
     @Test fun demoWalkthrough() {
         waitForText(s(R.string.demo_try))
         rule.onNodeWithText(s(R.string.demo_try)).performClick()
@@ -92,19 +105,6 @@ class AppFlowTest {
         rule.onNodeWithContentDescription(s(R.string.more_options)).performClick()
         rule.onNodeWithText(s(R.string.demo_exit)).performClick()
         waitForText(s(R.string.sign_in))
-    }
-
-    /** После отказа причина видна у поля пароля, а «Где взять пароль» раскрывается под ней. */
-    @Test fun wrongPasswordIsExplainedNextToTheField() {
-        refuse = true
-        waitForText(s(R.string.password_help))
-        rule.onNode(hasText(s(R.string.field_password)) and hasSetTextAction()).performTextInput("wrong")
-        rule.onNodeWithText(s(R.string.sign_in)).performScrollTo().performClick()
-        waitForText(s(R.string.err_invalid_credentials))
-        // Подсказка раскрылась сама и стоит под ошибкой, а не вместо неё.
-        val error = rule.onNodeWithText(s(R.string.err_invalid_credentials)).fetchSemanticsNode().positionInRoot.y
-        val help = rule.onNodeWithText(s(R.string.password_help_text)).fetchSemanticsNode().positionInRoot.y
-        assertTrue("ошибка выше подсказки", error < help)
     }
 
     /** Обрывы связи в демо-режиме: блок на «Журнале», подробности со строками роутера, список, подсветка записей, «Обзор». */
