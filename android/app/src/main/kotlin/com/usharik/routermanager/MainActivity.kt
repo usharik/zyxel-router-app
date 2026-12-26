@@ -737,14 +737,19 @@ private fun Overview(
 @Composable
 internal fun QuickActions(onQr: (() -> Unit)?, onBlock: (() -> Unit)?) {
     if (onQr == null && onBlock == null) return
-    // На узком экране и при крупном шрифте кнопки встают одна под другой.
+    // На узком экране и при крупном шрифте кнопки встают одна под другой: ширина растёт со шрифтом, чтобы не рвать слова.
+    val minWidth = 150.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     FlowRow(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
         @Composable
         fun action(name: String, icon: ImageVector, label: String, onClick: () -> Unit) =
-            FilledTonalButton({ Telemetry.event("quick_action", mapOf("action" to name)); onClick() }, Modifier.weight(1f).widthIn(min = 150.dp).heightIn(min = 56.dp)) {
-                Icon(icon, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(label, textAlign = TextAlign.Center)
+            FilledTonalButton(
+                { Telemetry.event("quick_action", mapOf("action" to name)); onClick() }, Modifier.weight(1f).widthIn(min = minWidth),
+                shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(icon, null, Modifier.size(24.dp))
+                    Text(label, textAlign = TextAlign.Center)
+                }
             }
         onQr?.let { action("wifi_qr", Icons.Default.QrCode2, stringResource(R.string.quick_wifi_qr), it) }
         onBlock?.let { action("block_internet", Icons.Default.Block, stringResource(R.string.block_internet), it) }

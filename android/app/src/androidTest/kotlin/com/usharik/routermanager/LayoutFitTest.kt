@@ -25,7 +25,10 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -132,6 +135,14 @@ class LayoutFitTest(private val widthDp: Int, private val fontScale: Float, priv
         listOf(R.string.quick_wifi_qr, R.string.block_internet).map(res::getString).forEach {
             val b = rule.onNodeWithText(it).getBoundsInRoot()
             assertTrue("«$it» за краем", b.right <= parent.right + 1.dp && b.left >= parent.left)
+            // Перенос — только между словами, а не «Заблокироват-ь».
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(it, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { get -> get(layouts) }
+            val layout = layouts.single()
+            for (line in 1 until layout.lineCount) {
+                val start = layout.getLineStart(line)
+                assertTrue("«$it»: слово разорвано", !(it[start - 1].isLetter() && it[start].isLetter()))
+            }
         }
     }
 
