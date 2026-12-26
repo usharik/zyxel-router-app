@@ -343,10 +343,13 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
                 }
             },
         )
+        // TalkBack зачитывает ошибку входа сразу, как она появилась.
+        val errorText = @Composable { s.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) } }
+        // Отказ из-за пароля — сразу под полем: раскрытая подсказка иначе сдвинула бы его за край экрана.
+        if (s.passwordTrouble) errorText()
         PasswordHelp(s.passwordTrouble)
         SwitchRow(stringResource(R.string.remember_password), s.remember) { v -> vm.edit { it.copy(remember = v) } }
-        // TalkBack зачитывает ошибку входа сразу, как она появилась.
-        s.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
+        if (!s.passwordTrouble) errorText()
         s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress, vm::requestSupport, enterAddress) }
         s.certificateFingerprint?.let { fingerprint ->
             // Отпечаток виден до решения: его можно сверить с веб-интерфейсом роутера.
