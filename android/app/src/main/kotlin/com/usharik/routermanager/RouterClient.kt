@@ -599,8 +599,14 @@ internal fun daysAsArray(obj: JSONObject): JSONObject {
     return obj.put("Days", JSONArray(days.split(",").map { it.trim() }.filter { it.isNotEmpty() }))
 }
 
-/** Blocking client for the router's web API; call from a background dispatcher. */
-class RouterClient(address: String, storedPins: CertificatePins = MemoryCertificatePins()) : RouterApi {
+/**
+ * Blocking client for the router's web API; call from a background dispatcher. [open] opens the connection: the app
+ * routes it through Wi-Fi when the phone's default network is mobile data (see [routeToRouter]).
+ */
+class RouterClient(
+    address: String, storedPins: CertificatePins = MemoryCertificatePins(),
+    private val open: (URL) -> java.net.URLConnection = URL::openConnection,
+) : RouterApi {
     private val base: String
     private val host: String
     // Параметр назван иначе, чем свойство: в инициализаторах ниже «pins» должно значить обёртку, а не само хранилище.
@@ -654,7 +660,7 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
         if (closed && !evenIfClosed) throw RouterException.SessionExpired
         var connected = false
         try {
-            val connection = URL(base + path).openConnection() as HttpsURLConnection
+            val connection = open(URL(base + path)) as HttpsURLConnection
             connection.sslSocketFactory = socketFactory
             // Перенаправление увело бы запрос (и пароль) на другой адрес.
             connection.instanceFollowRedirects = false
@@ -714,6 +720,25 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
         return RouterBasic(str(d?.opt("ModelName")), str(d?.opt("SoftwareVersion")), str(d?.opt("CurrentLanguage"))).also { routerModel = it.model }
     }
 
+    override fun identify(): RouterIdentity {
+        val basic = basicInfo()
+        if (basic.model.isNotEmpty()) return RouterIdentity(RouterSupport.YES, basic)
+        // Часть прошивок модель не называет, но ключ для входа отдаёт: этого достаточно, чтобы узнать свой API.
+        val rsa = send("GET", "/getRSAPublickKey", timeoutMs = 8_000)
+        val support = when {
+            rsa.json?.has("RSAPublicKey") == true -> RouterSupport.YES
+            foreignApi(rsa) -> RouterSupport.NO
+            else -> RouterSupport.UNKNOWN
+        }
+        return RouterIdentity(support, basic)
+    }
+
+    /** Ни один из адресов, открытых без входа, не ответил как Zyxel ([rsa] — ответ `getRSAPublickKey`). */
+    private fun foreignApi(rsa: Reply): Boolean {
+        val trace = basicTrace ?: return false
+        return !trace.json && trace.status !in 200..299 && rsa.json == null && rsa.status !in 200..299
+    }
+
     // Весь вход под тем же монитором, что и send: иначе параллельный запрос застанет сессию наполовину сброшенной.
     @Synchronized
     override fun login(username: String, password: String, onStep: (LoginStep) -> Unit) {
@@ -743,11 +768,8 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
         val basic = basicInfo()
         onStep(LoginStep.SIGNING_IN)
         val rsa = send("GET", "/getRSAPublickKey", timeoutMs = 15_000)
-        // Ни один из адресов, открытых без входа, не ответил как Zyxel: пароль такому устройству не отправляем.
-        val trace = basicTrace
-        if (trace != null && !trace.json && trace.status !in 200..299 && rsa.json == null && rsa.status !in 200..299) {
-            throw RouterException.UnsupportedRouter("getRSAPublickKey", rsa.status)
-        }
+        // Чужому устройству пароль не отправляем.
+        if (foreignApi(rsa)) throw RouterException.UnsupportedRouter("getRSAPublickKey", rsa.status)
         val pem = str(rsa.json?.opt("RSAPublicKey"))
         val payload = JSONObject()
             .put("Input_Account", username)
@@ -972,7 +994,7 @@ class RouterClient(address: String, storedPins: CertificatePins = MemoryCertific
             val text = chain.joinToString(" ") { it.message.orEmpty() }
             return when {
                 has(java.net.SocketTimeoutException::class.java) -> "timeout"
-                text.contains("ECONNREFUSED") -> "refused"
+                text.contains("ECONNREFUSED") || text.contains("Connection refused") -> "refused"
                 text.contains("ENETUNREACH") -> "net_unreachable"
                 text.contains("EHOSTUNREACH") || has(java.net.NoRouteToHostException::class.java) -> "no_route"
                 has(java.net.ConnectException::class.java) -> "connect"

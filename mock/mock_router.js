@@ -19,7 +19,7 @@ let session = null, fails = 0;
 // TLS-соединения, по которым шли запросы приложения (не /__test): тест проверяет, что клиент их переиспользует.
 let appSockets = new Set();
 // Переключатели для автотестов клиента (POST /__test/...): ошибки разделов, испорченный вход, вход без RSA.
-let test = { status: {}, garbageLogin: false, noRsa: false };
+let test = { status: {}, garbageLogin: false, noRsa: false, foreign: false, noModel: false };
 const status = { result: 'ZCFG_SUCCESS', Object: [{
   DeviceInfo: { ModelName: 'VMG8623-T50B', SoftwareVersion: 'V5.50(ABPM.7.3)V1', UpTime: 200000, SerialNumber: 'S000' },
   WanType: 'VDSL', WanRate_RX: 0, WanRate_TX: 0,
@@ -67,8 +67,10 @@ https.createServer({ key: fs.readFileSync(keyFile), cert: fs.readFileSync(certFi
     const send = (code, obj, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(obj)); console.log(req.method, req.url, code); };
     const authed = session && (req.headers.cookie || '').includes(`Session=${session.id}`);
     const url = req.url.split('&')[0];
+    // Чужой роутер: веб-сервер есть, а API другой.
+    if (test.foreign && !url.startsWith('/__test/')) { res.writeHead(404, { 'Content-Type': 'text/html' }); return res.end('<html><title>TL-WR840N</title></html>'); }
     if (url === '/__test/reset' && req.method === 'POST') {
-      session = null; fails = 0; appSockets = new Set(); test = { status: {}, garbageLogin: false, noRsa: false };
+      session = null; fails = 0; appSockets = new Set(); test = { status: {}, garbageLogin: false, noRsa: false, foreign: false, noModel: false };
       parental.Object.splice(0, parental.Object.length, ...JSON.parse(parentalInitial));
       hosts.Object[0].lanhosts.splice(0, hosts.Object[0].lanhosts.length, ...JSON.parse(hostsInitial));
       return send(200, { result: 'ok' });
@@ -77,7 +79,7 @@ https.createServer({ key: fs.readFileSync(keyFile), cert: fs.readFileSync(certFi
     if (url === '/__test/expire' && req.method === 'POST') { session = null; return send(200, { result: 'ok' }); }
     if (url === '/__test/state') return send(200, { session: !!session, fails, csrf: session && session.csrf, profiles: parental.Object.slice(1), connections: appSockets.size });
     if (!url.startsWith('/__test/')) appSockets.add(req.socket);
-    if (url === '/getBasicInformation') return send(200, { result: 'ZCFG_SUCCESS', ModelName: 'VMG8623-T50B', SoftwareVersion: 'V5.50(ABPM.7.3)V1', CurrentLanguage: 'cz' });
+    if (url === '/getBasicInformation') return send(200, { result: 'ZCFG_SUCCESS', ...(test.noModel ? {} : { ModelName: 'VMG8623-T50B', SoftwareVersion: 'V5.50(ABPM.7.3)V1' }), CurrentLanguage: 'cz' });
     if (url === '/getRSAPublickKey') return send(200, { RSAPublicKey: test.noRsa ? 'None' : pem, result: 'ZCFG_SUCCESS' });
     if (url === '/UserLogin' && req.method === 'POST') {
       let o, aes;

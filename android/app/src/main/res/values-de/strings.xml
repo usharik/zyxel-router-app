@@ -3,13 +3,18 @@
 <resources>
     <string name="app_name">Router-Manager für Zyxel</string>
     <string name="connecting">Verbindung zum Router wird hergestellt…</string>
-    <string name="router_not_found">Router noch nicht gefunden</string>
     <string name="field_address">Router-Adresse</string>
     <string name="field_user">Benutzername</string>
     <string name="field_password">Passwort</string>
     <string name="hide_password">Passwort verbergen</string>
     <string name="show_password">Passwort anzeigen</string>
     <string name="remember_password">Passwort speichern</string>
+    <string name="password_help">Wo finde ich das Passwort?</string>
+    <string name="password_help_text">Sehen Sie auf dem Aufkleber an der Unter- oder Rückseite des Routers nach. Gebraucht wird das Passwort für die Router-Einstellungen: Es steht neben dem Benutzernamen (meist admin). Das WLAN-Passwort, mit dem Sie Telefone verbinden, ist ein anderes.</string>
+    <string name="password_help_sample">Beispiel für einen Aufkleber; Ihrer kann anders aussehen</string>
+    <string name="password_help_needed">Dieses hier eingeben</string>
+    <string name="password_help_wifi">Nur fürs WLAN, funktioniert hier nicht</string>
+    <string name="password_help_changed">Wenn das Passwort vom Aufkleber nicht passt, wurde es bei der Einrichtung oder vom Internetanbieter geändert. Fragen Sie die Person, die den Router eingerichtet hat, oder den Anbieter.</string>
     <string name="trust_new_certificate">Neuem Zertifikat vertrauen</string>
     <string name="sign_in">Anmelden</string>
     <string name="tab_overview">Übersicht</string>
@@ -201,7 +206,7 @@
     <string name="log_empty">Keine Einträge</string>
     <string name="err_bad_address">Geben Sie die lokale IP-Adresse des Routers ein, z. B. 192.168.1.1.</string>
     <string name="err_invalid_credentials">Falscher Benutzername oder falsches Passwort. Gemeint ist das Passwort des Routers, nicht das WLAN-Passwort; oft steht es auf dem Aufkleber des Routers.</string>
-    <string name="err_locked">Der Router hat die Anmeldung vorübergehend gesperrt. Warten Sie %1$d s.</string>
+    <string name="err_locked">Nach mehreren falschen Passwörtern hat der Router die Anmeldung vorübergehend gesperrt. Versuchen Sie es in %1$s erneut. Frühere Versuche können die Sperre verlängern; prüfen Sie solange das Passwort auf dem Aufkleber des Routers.</string>
     <string name="err_session_expired">Sitzung abgelaufen. Melden Sie sich erneut an.</string>
     <string name="err_session_refreshed">Die Sitzung wurde erneuert. Wiederholen Sie die Aktion.</string>
     <string name="err_unreachable">Der Router ist nicht erreichbar. Prüfen Sie die Verbindung zu seinem Netzwerk.</string>
@@ -373,6 +378,12 @@
     <string name="hint_open_wifi_settings">WLAN-Einstellungen öffnen</string>
     <string name="hint_not_zyxel">Das Gerät unter dieser Adresse sieht wie ein %1$s-Router aus. Die App funktioniert nur mit Zyxel-Routern. Wenn Ihr Zyxel ein separates Gerät ist, geben Sie dessen Adresse ein.</string>
     <string name="hint_zyxel_http_only">Der Zyxel-Router unter %1$s antwortet nur über HTTP, die App braucht aber HTTPS. Aktivieren Sie den HTTPS-Zugriff aus dem lokalen Netz in den Fernverwaltungs-Einstellungen des Routers oder aktualisieren Sie die Firmware.</string>
+    <string name="check_running">Router wird geprüft…</string>
+    <string name="check_supported">Dieser Router wird unterstützt</string>
+    <string name="check_unknown">Der Router wurde nicht erkannt. Sie können die Anmeldung trotzdem versuchen.</string>
+    <string name="check_again">Erneut prüfen</string>
+    <string name="hint_old_tls">Der Router unter %1$s antwortet, aber eine sichere Verbindung kommt nicht zustande: Vermutlich nutzt die Firmware eine veraltete Verschlüsselung. Aktualisieren Sie die Router-Firmware und versuchen Sie es erneut.</string>
+    <string name="hint_settings_closed">Der Router unter %1$s gibt diesem Telefon seine Einstellungen nicht frei. Das kommt im Gastnetz, hinter einem WLAN-Repeater oder am Hotspot eines anderen Telefons vor. Verbinden Sie sich mit dem Haupt-WLAN Ihres Zyxel-Routers oder geben Sie seine Adresse ein.</string>
     <string name="hint_enter_address">Andere Adresse eingeben</string>
     <string name="hint_supported_routers">Welche Router werden unterstützt</string>
     <string name="supported_routers_text">Zyxel-Router, deren Weboberfläche unter https://Adresse erreichbar ist: Serien VMG, EMG, EX, DX, PX, NR und EE. Bestätigt: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50. Keenetic-Router (früher ZyXEL Keenetic) werden nicht unterstützt.</string>

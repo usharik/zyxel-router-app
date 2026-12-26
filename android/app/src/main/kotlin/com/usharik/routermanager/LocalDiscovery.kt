@@ -264,10 +264,10 @@ internal fun httpGet(url: URL, deadline: Long, sockets: SocketFactory = SocketFa
 /**
  * Весь ответ на GET (строка статуса, заголовки, начало тела) с любым кодом; null — не ответил за [deadline].
  * Для https нужна фабрика TLS-сокетов в [sockets]; [connected] вызывается сразу после соединения (например, чтобы
- * провести рукопожатие и посмотреть сертификат).
+ * провести рукопожатие и посмотреть сертификат), [bind] — до него (привязка к сети телефона).
  */
 internal fun httpExchange(
-    url: URL, deadline: Long, sockets: SocketFactory = SocketFactory.getDefault(), limit: Int = 64 * 1024,
+    url: URL, deadline: Long, sockets: SocketFactory = SocketFactory.getDefault(), limit: Int = 64 * 1024, bind: (java.net.Socket) -> Unit = {},
     connected: (java.net.Socket) -> Unit = {},
 ): String? {
     fun left() = (deadline - System.currentTimeMillis()).toInt()
@@ -275,8 +275,12 @@ internal fun httpExchange(
     val tls = sockets is javax.net.ssl.SSLSocketFactory
     if (left() <= 0 || url.protocol != if (tls) "https" else "http") return null
     val port = if (url.port > 0) url.port else url.defaultPort
-    sockets.createSocket().use { socket ->
-        socket.connect(InetSocketAddress(url.host, port), left().coerceAtLeast(1))
+    // TLS накладывается поверх уже соединённого сокета: к сети телефона привязывается только обычный.
+    (if (tls) java.net.Socket() else sockets.createSocket()).use { plain ->
+        bind(plain)
+        plain.connect(InetSocketAddress(url.host, port), left().coerceAtLeast(1))
+        plain.soTimeout = left().coerceAtLeast(1)
+        val socket = if (tls) (sockets as javax.net.ssl.SSLSocketFactory).createSocket(plain, url.host, port, true) else plain
         socket.soTimeout = left().coerceAtLeast(1)
         connected(socket)
         socket.getOutputStream().write("GET ${url.file.ifEmpty { "/" }} HTTP/1.0\r\nHost: ${url.host}:$port\r\nConnection: close\r\n\r\n".toByteArray())
