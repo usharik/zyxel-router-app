@@ -480,6 +480,11 @@ class RouterViewModel(
         }
     }
 
+    // Объявлены до init: проверка роутера стартует прямо из него и может обратиться к ним ещё в конструкторе.
+    private var probeJob: Job? = null
+    /** Проверки, о которых уже сообщено в этом процессе (адрес и итог): одно событие, а не на каждое открытие экрана. */
+    private val reportedChecks = mutableSetOf<String>()
+
     init {
         viewModelScope.launch {
             // Первый запуск: роутер, к которому подключён телефон, вероятнее адреса по умолчанию (у многих 192.168.0.1 или 10.0.0.1).
@@ -543,11 +548,6 @@ class RouterViewModel(
         setAddress(gateway)
         state.update { it.copy(hint = null, error = null) }
     }
-
-    private var probeJob: Job? = null
-
-    /** Проверки, о которых уже сообщено в этом процессе (адрес и итог): одно событие, а не на каждое открытие экрана. */
-    private val reportedChecks = mutableSetOf<String>()
 
     /**
      * Узнаёт роутер по адресу до входа и без пароля: модель и подходит ли он приложению (см. [RouterCheck]). Отпечаток
