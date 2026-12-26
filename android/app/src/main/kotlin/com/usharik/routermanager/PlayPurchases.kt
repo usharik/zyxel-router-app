@@ -17,6 +17,9 @@ import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +47,22 @@ class PlayPurchases(context: Context) {
     /** Все предложения на [REMOVE_ADS_PRODUCT_ID]: базовая цена и скидки, если они заведены в Play. */
     private var offers: List<OfferSnapshot> = emptyList()
     private var connecting = false
+    /** Покупка, начатая до того, как Play отдал цену: окно откроется само, как только она придёт. */
+    private class PendingBuy(val activity: WeakReference<Activity>, val source: String)
+    private var pendingBuy: PendingBuy? = null
+    /** Неудачных загрузок цены подряд. */
+    private var productFailures = 0
+    private val retryProduct = Runnable { refresh() }
+    private val buyTimeout = Runnable { failPendingBuy(PurchaseProblem.PLAY_ERROR, lastProductError) }
+    /** Последняя неудача загрузки цены для аналитики. */
+    private var lastProductError: Map<String, Any> = emptyMap()
+
+    private val noticeState = MutableStateFlow<PurchaseNotice?>(null)
+    val notice: StateFlow<PurchaseNotice?> = noticeState.asStateFlow()
+
+    /** Сообщение о неудаче показано. */
+    fun clearNotice() { if (noticeState.value is PurchaseNotice.Failed) noticeState.value = null }
+
     /** Растёт с каждым обновлением покупок: запрос, начатый раньше, не должен отозвать только что сделанную покупку. */
     private var purchaseUpdates = 0
 
@@ -82,33 +101,88 @@ class PlayPurchases(context: Context) {
                 if (result.responseCode == BillingResponseCode.OK) syncWithPlay() else {
                     Log.w(TAG, "Billing setup failed: ${result.describe()}")
                     restoreFailed()
+                    if (productDetails == null) productFailed("setup", RemoveAdsLoading.problem(result.responseCode), result.responseCode)
                 }
             }
 
-            override fun onBillingServiceDisconnected() = onMain { connecting = false; restoreFailed() }
+            override fun onBillingServiceDisconnected() = onMain {
+                connecting = false
+                restoreFailed()
+                if (productDetails == null) productFailed("disconnected", PurchaseProblem.PLAY_ERROR)
+            }
         })
     }
 
-    /** Открывает окно покупки Play; false, если товар ещё не загружен (нет сети или Play недоступен). */
-    fun launchRemoveAds(activity: Activity, source: String): Boolean {
+    /**
+     * Открывает окно покупки Play. Если цена ещё не загружена (нет сети, Play не успел ответить), загружает её заново и
+     * открывает окно, когда она придёт; не пришла — [notice] говорит почему.
+     */
+    fun launchRemoveAds(activity: Activity, source: String) {
         Telemetry.event("remove_ads_clicked", buildMap {
             put("source", source)
             offerState.value.sale?.let { put("offer_id", it.offerId) }
         })
-        val details = productDetails ?: run {
-            failed("product_not_loaded", null)
-            refresh()
-            return false
-        }
+        val details = productDetails
+        if (details != null) return openPurchase(activity, details)
+        pendingBuy = PendingBuy(WeakReference(activity), source)
+        noticeState.value = PurchaseNotice.Loading
+        main.removeCallbacks(buyTimeout)
+        main.postDelayed(buyTimeout, RemoveAdsLoading.BUY_TIMEOUT_MS)
+        main.removeCallbacks(retryProduct)
+        refresh()
+    }
+
+    private fun openPurchase(activity: Activity, details: ProductDetails) {
+        noticeState.value = null
         val offerToken = RemoveAdsOffers.choose(offers, System.currentTimeMillis())?.offer?.token ?: run {
             failed("no_offer", null)
-            return false
+            noticeState.value = PurchaseNotice.Failed(PurchaseProblem.NO_PRODUCT)
+            return
         }
         val params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).setOfferToken(offerToken).build()))
             .build()
         // Отказ запустить окно приходит и в onPurchasesUpdated с тем же кодом — там он и записывается.
-        return client.launchBillingFlow(activity, params).responseCode == BillingResponseCode.OK
+        client.launchBillingFlow(activity, params)
+    }
+
+    private fun productLoaded(details: ProductDetails) {
+        productFailures = 0
+        main.removeCallbacks(retryProduct)
+        val buy = pendingBuy ?: return
+        pendingBuy = null
+        main.removeCallbacks(buyTimeout)
+        val activity = buy.activity.get()
+        // Ушли из приложения, пока ждали: окно покупки поверх чужого экрана не нужно. Фокус окна не подходит: его нет и
+        // тогда, когда поверх открыт наш собственный диалог.
+        val resumed = (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
+        if (activity == null || !resumed) noticeState.value = null
+        else {
+            Telemetry.event("remove_ads_loaded_late", mapOf("source" to buy.source))
+            openPurchase(activity, details)
+        }
+    }
+
+    /** Цена не загрузилась: [stage] — на каком шаге, [code] — ответ Play, [status] — почему он не отдал сам товар. */
+    private fun productFailed(stage: String, problem: PurchaseProblem, code: Int? = null, status: Int? = null) {
+        productFailures++
+        lastProductError = buildMap {
+            put("stage", stage)
+            code?.let { put("response_code", it.toLong()) }
+            status?.let { put("product_status", it.toLong()) }
+        }
+        main.removeCallbacks(retryProduct)
+        if (problem != PurchaseProblem.PLAY_ERROR) return failPendingBuy(problem, lastProductError)   // повтор не поможет
+        val delay = if (pendingBuy != null) RemoveAdsLoading.BUY_RETRY_MS else RemoveAdsLoading.retryDelayMs(productFailures)
+        if (delay != null) main.postDelayed(retryProduct, delay)
+    }
+
+    private fun failPendingBuy(problem: PurchaseProblem, details: Map<String, Any>) {
+        val buy = pendingBuy ?: return
+        pendingBuy = null
+        main.removeCallbacks(buyTimeout)
+        failed("product_not_loaded", null, details + mapOf("source" to buy.source))
+        noticeState.value = PurchaseNotice.Failed(problem)
     }
 
     private fun syncWithPlay() {
@@ -123,6 +197,7 @@ class PlayPurchases(context: Context) {
             onMain {
                 if (result.responseCode != BillingResponseCode.OK) {
                     Log.w(TAG, "Product query failed: ${result.describe()}")
+                    if (productDetails == null) productFailed("query", RemoveAdsLoading.problem(result.responseCode), result.responseCode)
                     return@onMain
                 }
                 val removeAds = details.productDetailsList.firstOrNull { it.productId == REMOVE_ADS_PRODUCT_ID }
@@ -130,6 +205,8 @@ class PlayPurchases(context: Context) {
                 offers = removeAds?.oneTimePurchaseOfferDetailsList.orEmpty().map { it.snapshot() }
                 val choice = RemoveAdsOffers.choose(offers, System.currentTimeMillis())
                 offerState.update { it.copy(formattedPrice = choice?.offer?.formattedPrice, sale = choice?.sale) }
+                if (removeAds != null) productLoaded(removeAds)
+                else productFailed("missing", PurchaseProblem.NO_PRODUCT, status = details.unfetchedProductList.firstOrNull { it.productId == REMOVE_ADS_PRODUCT_ID }?.statusCode)
             }
         }
     }
@@ -171,7 +248,10 @@ class PlayPurchases(context: Context) {
             // Куплено на другом устройстве или до переустановки: полный запрос восстановит покупку.
             BillingResponseCode.ITEM_ALREADY_OWNED -> queryPurchases()
             BillingResponseCode.USER_CANCELED -> Telemetry.event("remove_ads_cancelled")
-            else -> failed("billing_flow", result)
+            else -> {
+                failed("billing_flow", result)
+                noticeState.value = PurchaseNotice.Failed(RemoveAdsLoading.problem(result.responseCode))
+            }
         }
     }
 
@@ -213,11 +293,12 @@ class PlayPurchases(context: Context) {
 
     private fun BillingResult.describe() = "$responseCode $debugMessage"
 
-    private fun failed(type: String, result: BillingResult?) {
+    private fun failed(type: String, result: BillingResult?, details: Map<String, Any> = emptyMap()) {
         result?.let { Log.w(TAG, "Purchase failed: ${it.describe()}") }
         Telemetry.event("remove_ads_failed", buildMap {
             put("error_type", type)
             if (result != null) put("response_code", result.responseCode.toLong())
+            putAll(details)
         })
     }
 

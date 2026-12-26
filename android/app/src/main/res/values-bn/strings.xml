@@ -3,13 +3,18 @@
 <resources>
     <string name="app_name">Zyxel-এর জন্য রাউটার ম্যানেজার</string>
     <string name="connecting">রাউটারের সাথে সংযোগ হচ্ছে…</string>
-    <string name="router_not_found">রাউটার এখনো পাওয়া যায়নি</string>
     <string name="field_address">রাউটারের ঠিকানা</string>
     <string name="field_user">ইউজারনেম</string>
     <string name="field_password">পাসওয়ার্ড</string>
     <string name="hide_password">পাসওয়ার্ড লুকান</string>
     <string name="show_password">পাসওয়ার্ড দেখান</string>
     <string name="remember_password">পাসওয়ার্ড মনে রাখুন</string>
+    <string name="password_help">পাসওয়ার্ড কোথায় পাব?</string>
+    <string name="password_help_text">রাউটারের নিচে বা পেছনের লেবেল দেখুন। আপনার দরকার রাউটারের সেটিংসের পাসওয়ার্ড: এটি ইউজারনেমের (সাধারণত admin) পাশে ছাপা থাকে। যে Wi-Fi পাসওয়ার্ড দিয়ে ফোন সংযোগ করেন, সেটি আলাদা।</string>
+    <string name="password_help_sample">লেবেলের উদাহরণ; আপনারটি অন্যরকম হতে পারে</string>
+    <string name="password_help_needed">এখানে এটি লিখুন</string>
+    <string name="password_help_wifi">শুধু Wi-Fi-এর জন্য, এখানে কাজ করবে না</string>
+    <string name="password_help_changed">লেবেলের পাসওয়ার্ড কাজ না করলে সেটআপের সময় বা ইন্টারনেট প্রোভাইডার তা বদলেছে। যিনি রাউটার সেটআপ করেছেন তাঁকে বা প্রোভাইডারকে জিজ্ঞাসা করুন।</string>
     <string name="trust_new_certificate">নতুন সার্টিফিকেট বিশ্বাস করুন</string>
     <string name="sign_in">লগইন করুন</string>
     <string name="tab_overview">সারাংশ</string>
@@ -19,6 +24,9 @@
     <string name="tab_routes">রুট</string>
     <string name="tab_log">লগ</string>
     <string name="play_unavailable">Google Play এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন।</string>
+    <string name="purchase_loading">Google Play থেকে দাম জানা হচ্ছে…</string>
+    <string name="purchase_billing_unavailable">এই ফোনে বা এই অ্যাকাউন্টের জন্য Google Play পেমেন্ট নিতে পারছে না। Google Play-তে অ্যাকাউন্ট ও পেমেন্ট পদ্ধতি দেখুন।</string>
+    <string name="purchase_no_product">Google Play এখন আপনার অ্যাকাউন্টের জন্য এই কেনাকাটা দিচ্ছে না। পরে আবার চেষ্টা করুন।</string>
     <string name="refresh">রিফ্রেশ করুন</string>
     <string name="more_options">আরও বিকল্প</string>
     <string name="menu_copy_diagnostics">ব্যক্তিগত তথ্য ছাড়া ডায়াগনস্টিকস কপি করুন</string>
@@ -198,7 +206,7 @@
     <string name="log_empty">কোনো এন্ট্রি নেই</string>
     <string name="err_bad_address">রাউটারের লোকাল IP ঠিকানা লিখুন, যেমন 192.168.1.1।</string>
     <string name="err_invalid_credentials">ইউজারনেম বা পাসওয়ার্ড ভুল। এখানে Wi-Fi-এর নয়, রাউটারের নিজের পাসওয়ার্ড দরকার; এটি প্রায়ই রাউটারের লেবেলে লেখা থাকে।</string>
-    <string name="err_locked">রাউটার সাময়িকভাবে লগইন বন্ধ রেখেছে। %1$d সেকেন্ড অপেক্ষা করুন।</string>
+    <string name="err_locked">কয়েকবার ভুল পাসওয়ার্ড দেওয়ায় রাউটার কিছুক্ষণের জন্য লগইন বন্ধ রেখেছে। %1$s পরে আবার চেষ্টা করুন। তার আগে চেষ্টা করলে সময় বাড়তে পারে; ততক্ষণে রাউটারের লেবেলে পাসওয়ার্ড দেখে নিন।</string>
     <string name="err_session_expired">সেশনের মেয়াদ শেষ। আবার লগইন করুন।</string>
     <string name="err_session_refreshed">সেশন নতুন করা হয়েছে। কাজটি আবার করুন।</string>
     <string name="err_unreachable">রাউটারে পৌঁছানো যাচ্ছে না। আপনি এর নেটওয়ার্কে সংযুক্ত আছেন কি না দেখুন।</string>
@@ -371,6 +379,12 @@
     <string name="hint_open_wifi_settings">Wi-Fi সেটিংস খুলুন</string>
     <string name="hint_not_zyxel">এই ঠিকানার ডিভাইসটি %1$s রাউটার বলে মনে হচ্ছে। অ্যাপটি শুধু Zyxel রাউটারের সাথে কাজ করে। আপনার Zyxel আলাদা ডিভাইস হলে সেটির ঠিকানা লিখুন।</string>
     <string name="hint_zyxel_http_only">%1$s ঠিকানার Zyxel রাউটার শুধু HTTP-তে সাড়া দেয়, কিন্তু অ্যাপের HTTPS দরকার। রাউটারের রিমোট ম্যানেজমেন্ট সেটিংসে লোকাল নেটওয়ার্ক থেকে HTTPS অ্যাক্সেস চালু করুন অথবা ফার্মওয়্যার আপডেট করুন।</string>
+    <string name="check_running">রাউটার যাচাই করা হচ্ছে…</string>
+    <string name="check_supported">এই রাউটারটি সাপোর্ট করা হয়</string>
+    <string name="check_unknown">রাউটারটি চেনা যায়নি। তবু লগইন করে দেখতে পারেন।</string>
+    <string name="check_again">আবার যাচাই করুন</string>
+    <string name="hint_old_tls">%1$s ঠিকানার রাউটার সাড়া দেয়, কিন্তু নিরাপদ সংযোগ তৈরি হচ্ছে না: সম্ভবত ফার্মওয়্যারে পুরোনো এনক্রিপশন ব্যবহার হয়। রাউটারের ফার্মওয়্যার আপডেট করে আবার চেষ্টা করুন।</string>
+    <string name="hint_settings_closed">%1$s ঠিকানার রাউটার এই ফোনকে তার সেটিংস খুলতে দিচ্ছে না। গেস্ট নেটওয়ার্কে, Wi-Fi রিপিটারের পেছনে বা অন্য ফোনের হটস্পটে এমন হয়। আপনার Zyxel রাউটারের মূল Wi-Fi নেটওয়ার্কে সংযোগ করুন অথবা তার ঠিকানা লিখুন।</string>
     <string name="hint_enter_address">অন্য ঠিকানা লিখুন</string>
     <string name="hint_supported_routers">কোন কোন রাউটার সাপোর্ট করা হয়</string>
     <string name="supported_routers_text">যেসব Zyxel রাউটারের ওয়েব ইন্টারফেস https://ঠিকানা-তে খোলে: VMG, EMG, EX, DX, PX, NR ও EE সিরিজ। যাচাই করা মডেল: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50। Keenetic রাউটার (আগের ZyXEL Keenetic) সাপোর্ট করা হয় না।</string>

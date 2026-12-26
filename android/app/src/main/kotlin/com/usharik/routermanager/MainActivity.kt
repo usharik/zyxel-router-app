@@ -52,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -128,7 +129,7 @@ private fun privacyPolicyUrl() = stringResource(R.string.privacy_policy_url)
 
 class MainActivity : ComponentActivity() {
     private val viewModel: RouterViewModel by viewModels {
-        viewModelFactory { initializer { (application as ZyxelApp).let { RouterViewModel(it, connect = it.connectRouter) } } }
+        viewModelFactory { initializer { (application as ZyxelApp).let { RouterViewModel(it, probeRouter = it.probeRouter, connect = it.connectRouter) } } }
     }
 
     override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(withLatinDigits(newBase))
@@ -173,6 +174,8 @@ private fun Root(vm: RouterViewModel, ads: AdsController) {
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) vm.setForeground(true)
+            // Панель Wi-Fi открывается поверх приложения, не останавливая его: поэтому RESUME, а не START.
+            if (event == Lifecycle.Event.ON_RESUME) vm.recheckRouter()
             if (event == Lifecycle.Event.ON_STOP) vm.setForeground(false)
         }
         owner.lifecycle.addObserver(observer)
@@ -311,12 +314,20 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
     ) {
         Icon(Icons.Default.Router, null, Modifier.size(64.dp), MaterialTheme.colorScheme.primary)
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
-        Text(s.routerName.ifEmpty { stringResource(R.string.router_not_found) }, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             // Пока идёт вход, поля не меняются: повторный вход взял бы из них уже не тот пароль, а история — не тот адрес.
             addressField, { v -> addressField = v; if (v.text != s.address) vm.setAddress(v.text) }, Modifier.fillMaxWidth().focusRequester(addressFocus), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_address)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
         )
+        val enterAddress = {
+            addressField = addressField.copy(selection = TextRange(0, addressField.text.length))
+            runCatching { addressFocus.requestFocus() }
+            Unit
+        }
+        // После неудачного входа объяснение — у его ошибки; здесь остаётся только хорошая новость: роутер тот самый.
+        s.check?.takeIf { s.error == null || it is RouterCheck.Supported }?.let { check ->
+            RouterCheckCard(check, onRetry = { vm.probe() }.takeIf { !s.busy }) { hint -> LoginHint(hint, s.address, vm::useGatewayAddress, vm::requestSupport, enterAddress) }
+        }
         OutlinedTextField(
             s.username, { v -> vm.edit { it.copy(username = v) } }, Modifier.fillMaxWidth(), enabled = !s.busy, label = { FieldLabel(stringResource(R.string.field_user)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -332,13 +343,14 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
                 }
             },
         )
-        SwitchRow(stringResource(R.string.remember_password), s.remember) { v -> vm.edit { it.copy(remember = v) } }
         // TalkBack зачитывает ошибку входа сразу, как она появилась.
-        s.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
-        s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress, vm::requestSupport, onEnterAddress = {
-            addressField = addressField.copy(selection = TextRange(0, addressField.text.length))
-            runCatching { addressFocus.requestFocus() }
-        }) }
+        val errorText = @Composable { s.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) } }
+        // Отказ из-за пароля — сразу под полем: раскрытая подсказка иначе сдвинула бы его за край экрана.
+        if (s.passwordTrouble) errorText()
+        PasswordHelp(s.passwordTrouble)
+        SwitchRow(stringResource(R.string.remember_password), s.remember) { v -> vm.edit { it.copy(remember = v) } }
+        if (!s.passwordTrouble) errorText()
+        s.hint?.let { LoginHint(it, s.address, vm::useGatewayAddress, vm::requestSupport, enterAddress) }
         s.certificateFingerprint?.let { fingerprint ->
             // Отпечаток виден до решения: его можно сверить с веб-интерфейсом роутера.
             Text(stringResource(R.string.certificate_fingerprint, fingerprint.chunked(4).joinToString(" ")), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
@@ -363,6 +375,100 @@ private fun LoginScreen(s: UiState, vm: RouterViewModel) {
             Text(stringResource(R.string.privacy_policy), style = MaterialTheme.typography.bodySmall)
         }
     } }
+}
+
+/**
+ * «Где найти пароль»: что искать на наклейке и чем этот пароль отличается от пароля Wi-Fi. После отказа из-за пароля
+ * ([trouble]) раскрывается само.
+ */
+@Composable
+internal fun PasswordHelp(trouble: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(trouble) {
+        if (trouble && !open) {
+            open = true
+            Telemetry.event("password_help_shown", mapOf("source" to "error"))
+        }
+    }
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        TextButton({
+            if (!open) Telemetry.event("password_help_shown", mapOf("source" to "tap"))
+            open = !open
+        }) {
+            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.password_help))
+        }
+        if (open) {
+            Text(stringResource(R.string.password_help_text), style = MaterialTheme.typography.bodyMedium)
+            SampleLabel()
+            Text(stringResource(R.string.password_help_changed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Пример наклейки. Надписи на ней английские, как на самих роутерах; пояснения рядом — на языке приложения. */
+@Composable
+private fun SampleLabel() {
+    val scheme = MaterialTheme.colorScheme
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.password_help_sample), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+            LabelLine("User name: admin")
+            LabelLine("Login password: ••••••••", stringResource(R.string.password_help_needed), Green, Icons.Default.CheckCircle)
+            LabelLine("Wi-Fi name (SSID): ••••••")
+            LabelLine("Wi-Fi key: ••••••••", stringResource(R.string.password_help_wifi), scheme.error, Icons.Default.Close)
+        }
+    }
+}
+
+@Composable
+private fun LabelLine(printed: String, note: String? = null, color: Color = Color.Unspecified, icon: ImageVector? = null) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Text(ltr(printed), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        if (note != null && icon != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(16.dp), color)
+            Spacer(Modifier.width(6.dp))
+            Text(note, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/**
+ * Итог проверки роутера под полем адреса, до ввода пароля: подходит, не подходит или не определить. Подсказка [hint]
+ * говорит, что сделать. Вход карточка не запрещает: проверка может ошибиться.
+ */
+@Composable
+internal fun RouterCheckCard(check: RouterCheck, onRetry: (() -> Unit)?, hint: @Composable (UnreachableHint) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth().testTag("router_check")) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+                when (check) {
+                    RouterCheck.Checking -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    is RouterCheck.Supported -> Icon(Icons.Default.CheckCircle, null, tint = Green)
+                    is RouterCheck.Unsupported, is RouterCheck.Unknown -> Icon(Icons.Default.Warning, null, tint = Orange)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(
+                            when (check) {
+                                RouterCheck.Checking -> R.string.check_running
+                                is RouterCheck.Supported -> R.string.check_supported
+                                is RouterCheck.Unsupported -> R.string.err_unsupported_router
+                                is RouterCheck.Unknown -> R.string.check_unknown
+                            },
+                        ),
+                        fontWeight = FontWeight.SemiBold, color = scheme.onSurface,
+                    )
+                    if (check is RouterCheck.Supported && check.name.isNotEmpty()) Text(check.name, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                }
+            }
+            check.hint?.let { hint(it) }
+            if (check is RouterCheck.Unknown && onRetry != null) TextButton(onRetry, Modifier.align(Alignment.End)) { Text(stringResource(R.string.check_again)) }
+        }
+    }
 }
 
 /** Секунд до [until] (по [android.os.SystemClock.elapsedRealtime]), с пересчётом раз в четверть секунды; 0 — время вышло. */
@@ -398,9 +504,11 @@ private fun LoginHint(hint: UnreachableHint, address: String, onUseAddress: () -
         UnreachableHint.Generic -> stringResource(R.string.hint_generic)
         is UnreachableHint.NotZyxel -> stringResource(R.string.hint_not_zyxel, hint.vendor)
         UnreachableHint.ZyxelHttpOnly -> stringResource(R.string.hint_zyxel_http_only, host)
+        UnreachableHint.OldTls -> stringResource(R.string.hint_old_tls, host)
+        UnreachableHint.SettingsClosed -> stringResource(R.string.hint_settings_closed, host)
         is UnreachableHint.Unsupported -> hint.name?.let { stringResource(R.string.hint_unsupported_named, it) } ?: stringResource(R.string.hint_unsupported)
     }
-    val wrongDevice = hint == UnreachableHint.NotResponding || hint == UnreachableHint.Generic || hint is UnreachableHint.NotZyxel || hint is UnreachableHint.Unsupported
+    val wrongDevice = hint == UnreachableHint.NotResponding || hint == UnreachableHint.OldTls || hint == UnreachableHint.SettingsClosed || hint == UnreachableHint.Generic || hint is UnreachableHint.NotZyxel || hint is UnreachableHint.Unsupported
     // Кнопка — только если запрос правда уйдёт: при отказе от аналитики обещать «мы получили» нельзя.
     val canRequestSupport = (hint is UnreachableHint.Unsupported || hint is UnreachableHint.NotZyxel) && Telemetry.collecting
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -515,10 +623,26 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
         delay(8_000)
         if (internetUp && !s.demo && activity != null) ads.maybeAskReview(activity)
     }
-    val playUnavailable = stringResource(R.string.play_unavailable)
+    val purchaseNotice by ads.purchases.notice.collectAsStateWithLifecycle()
+    val purchaseText = when (val n = purchaseNotice) {
+        null -> null
+        PurchaseNotice.Loading -> stringResource(R.string.purchase_loading)
+        is PurchaseNotice.Failed -> stringResource(
+            when (n.problem) {
+                PurchaseProblem.BILLING_UNAVAILABLE -> R.string.purchase_billing_unavailable
+                PurchaseProblem.NO_PRODUCT -> R.string.purchase_no_product
+                PurchaseProblem.PLAY_ERROR -> R.string.play_unavailable
+            },
+        )
+    }
+    LaunchedEffect(purchaseNotice) {
+        // Новое состояние отменяет показ прежнего: «Запрашиваем цену…» исчезает, как только Play ответил.
+        if (purchaseText != null) snackbar.showSnackbar(purchaseText, duration = if (purchaseNotice == PurchaseNotice.Loading) SnackbarDuration.Indefinite else SnackbarDuration.Long)
+        ads.purchases.clearNotice()
+    }
     val diagnosticsCopied = stringResource(R.string.diagnostics_copied)
     val buyRemoveAds: (String) -> Unit = { source ->
-        if (activity == null || !ads.buyRemoveAds(activity, source)) scope.launch { snackbar.showSnackbar(playUnavailable) }
+        if (activity != null) ads.buyRemoveAds(activity, source)
     }
     val section = TabSections[tab]
     LaunchedEffect(tab) {

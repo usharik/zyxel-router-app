@@ -3,13 +3,18 @@
 <resources>
     <string name="app_name">Менеджер роутера для Zyxel</string>
     <string name="connecting">Підключення до роутера…</string>
-    <string name="router_not_found">Роутер поки що не знайдено</string>
     <string name="field_address">Адреса роутера</string>
     <string name="field_user">Користувач</string>
     <string name="field_password">Пароль</string>
     <string name="hide_password">Приховати пароль</string>
     <string name="show_password">Показати пароль</string>
     <string name="remember_password">Запам\'ятати пароль</string>
+    <string name="password_help">Де взяти пароль?</string>
+    <string name="password_help_text">Подивіться наліпку на дні або задній стінці роутера. Потрібен пароль від налаштувань роутера: він надрукований поруч з іменем користувача (зазвичай admin). Пароль Wi-Fi, з яким підключають телефони, — інший.</string>
+    <string name="password_help_sample">Приклад наліпки; ваша може виглядати інакше</string>
+    <string name="password_help_needed">Введіть тут цей</string>
+    <string name="password_help_wifi">Лише для Wi-Fi, тут не підійде</string>
+    <string name="password_help_changed">Якщо пароль з наліпки не підходить, його змінили під час налаштування або це зробив провайдер. Запитайте в того, хто налаштовував роутер, або в провайдера.</string>
     <string name="trust_new_certificate">Довіряти новому сертифікату</string>
     <string name="sign_in">Увійти</string>
     <string name="tab_overview">Огляд</string>
@@ -19,6 +24,9 @@
     <string name="tab_routes">Маршрути</string>
     <string name="tab_log">Журнал</string>
     <string name="play_unavailable">Google Play зараз недоступний. Спробуйте пізніше.</string>
+    <string name="purchase_loading">Запитуємо ціну в Google Play…</string>
+    <string name="purchase_billing_unavailable">Google Play не приймає оплату на цьому телефоні або для цього облікового запису. Перевірте обліковий запис і способи оплати в Google Play.</string>
+    <string name="purchase_no_product">Google Play зараз не пропонує цю покупку вашому обліковому запису. Спробуйте пізніше.</string>
     <string name="refresh">Оновити</string>
     <string name="more_options">Більше</string>
     <string name="menu_copy_diagnostics">Скопіювати діагностику без особистих даних</string>
@@ -198,7 +206,7 @@
     <string name="log_empty">Записів немає</string>
     <string name="err_bad_address">Вкажіть локальну IP-адресу роутера, наприклад 192.168.1.1.</string>
     <string name="err_invalid_credentials">Неправильне ім\'я користувача або пароль. Потрібен пароль від самого роутера, а не від Wi-Fi; часто він указаний на наліпці роутера.</string>
-    <string name="err_locked">Роутер тимчасово заблокував вхід. Зачекайте %1$d с.</string>
+    <string name="err_locked">Після кількох неправильних паролів роутер тимчасово нікого не пускає. Спробуйте знову через %1$s. Раніші спроби можуть продовжити блокування; поки перевірте пароль на наліпці роутера.</string>
     <string name="err_session_expired">Сесія завершилась. Увійдіть знову.</string>
     <string name="err_session_refreshed">Сесію оновлено. Повторіть дію.</string>
     <string name="err_unreachable">Роутер недоступний. Перевірте підключення до його мережі.</string>
@@ -383,6 +391,12 @@
     <string name="hint_open_wifi_settings">Відкрити налаштування Wi-Fi</string>
     <string name="hint_not_zyxel">Пристрій за цією адресою схожий на роутер %1$s. Застосунок працює лише з роутерами Zyxel. Якщо Zyxel у вас окремим пристроєм, введіть його адресу.</string>
     <string name="hint_zyxel_http_only">Роутер Zyxel за адресою %1$s відповідає лише по HTTP, а застосунку потрібен HTTPS. Увімкніть доступ по HTTPS з локальної мережі в налаштуваннях віддаленого керування роутера або оновіть прошивку.</string>
+    <string name="check_running">Перевіряємо роутер…</string>
+    <string name="check_supported">Роутер підтримується</string>
+    <string name="check_unknown">Не вдалося визначити роутер. Увійти все одно можна спробувати.</string>
+    <string name="check_again">Перевірити ще раз</string>
+    <string name="hint_old_tls">Роутер за адресою %1$s відповідає, але захищене з’єднання не встановлюється: імовірно, у прошивці застаріле шифрування. Оновіть прошивку роутера і спробуйте знову.</string>
+    <string name="hint_settings_closed">Роутер за адресою %1$s не відкриває цьому телефону свої налаштування. Так буває в гостьовій мережі, за повторювачем Wi-Fi і під час роздачі інтернету з іншого телефона. Підключіться до основної мережі Wi-Fi роутера Zyxel або введіть його адресу.</string>
     <string name="hint_enter_address">Ввести іншу адресу</string>
     <string name="hint_supported_routers">Які роутери підтримуються</string>
     <string name="supported_routers_text">Роутери Zyxel, у яких вебінтерфейс відкривається за https://адреса: серії VMG, EMG, EX, DX, PX, NR та EE. Перевірені: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50. Роутери Keenetic (колишні ZyXEL Keenetic) не підтримуються.</string>

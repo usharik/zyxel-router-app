@@ -3,13 +3,18 @@
 <resources>
     <string name="app_name">مدير الراوتر لأجهزة Zyxel</string>
     <string name="connecting">جارٍ الاتصال بالراوتر…</string>
-    <string name="router_not_found">لم يُعثر على الراوتر بعد</string>
     <string name="field_address">عنوان الراوتر</string>
     <string name="field_user">اسم المستخدم</string>
     <string name="field_password">كلمة المرور</string>
     <string name="hide_password">إخفاء كلمة المرور</string>
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="remember_password">تذكّر كلمة المرور</string>
+    <string name="password_help">أين أجد كلمة المرور؟</string>
+    <string name="password_help_text">انظر إلى الملصق أسفل الراوتر أو على ظهره. المطلوب كلمة مرور إعدادات الراوتر، وهي مطبوعة بجانب اسم المستخدم (غالبًا ⁨admin⁩). أما كلمة مرور Wi-Fi التي تتصل بها الهواتف فهي كلمة أخرى.</string>
+    <string name="password_help_sample">مثال على ملصق، وقد يبدو ملصقك مختلفًا</string>
+    <string name="password_help_needed">أدخل هذه هنا</string>
+    <string name="password_help_wifi">لشبكة Wi-Fi فقط، لا تعمل هنا</string>
+    <string name="password_help_changed">إذا لم تعمل كلمة المرور المطبوعة على الملصق، فقد تغيّرت أثناء الإعداد أو غيّرها مزوّد الإنترنت. اسأل من أعدّ الراوتر أو مزوّد الخدمة.</string>
     <string name="trust_new_certificate">الوثوق بالشهادة الجديدة</string>
     <string name="sign_in">تسجيل الدخول</string>
     <string name="tab_overview">الملخص</string>
@@ -19,6 +24,9 @@
     <string name="tab_routes">المسارات</string>
     <string name="tab_log">السجل</string>
     <string name="play_unavailable">خدمة Google Play غير متاحة الآن. حاول مرة أخرى لاحقًا.</string>
+    <string name="purchase_loading">جارٍ طلب السعر من Google Play…</string>
+    <string name="purchase_billing_unavailable">لا يمكن لخدمة Google Play قبول الدفع على هذا الهاتف أو لهذا الحساب. تحقق من حسابك وطرق الدفع في Google Play.</string>
+    <string name="purchase_no_product">لا تعرض خدمة Google Play هذا الشراء لحسابك الآن. حاول مرة أخرى لاحقًا.</string>
     <string name="refresh">تحديث</string>
     <string name="more_options">خيارات أخرى</string>
     <string name="menu_copy_diagnostics">نسخ بيانات التشخيص بدون بيانات شخصية</string>
@@ -198,7 +206,7 @@
     <string name="log_empty">لا توجد إدخالات</string>
     <string name="err_bad_address">أدخل عنوان IP المحلي للراوتر، مثل ⁨192.168.1.1⁩.</string>
     <string name="err_invalid_credentials">اسم المستخدم أو كلمة المرور غير صحيحة. المطلوب كلمة مرور الراوتر نفسه وليست كلمة مرور Wi-Fi، وغالبًا ما تكون مطبوعة على ملصق الراوتر.</string>
-    <string name="err_locked">حظر الراوتر تسجيل الدخول مؤقتًا. انتظر %1$d ث.</string>
+    <string name="err_locked">بعد عدة كلمات مرور خاطئة حظر الراوتر تسجيل الدخول مؤقتًا. حاول مرة أخرى بعد ⁨%1$s⁩. المحاولة قبل ذلك قد تطيل الحظر؛ في هذه الأثناء تحقق من كلمة المرور على ملصق الراوتر.</string>
     <string name="err_session_expired">انتهت الجلسة. سجّل الدخول مرة أخرى.</string>
     <string name="err_session_refreshed">تم تجديد الجلسة. كرّر الإجراء.</string>
     <string name="err_unreachable">تعذّر الوصول إلى الراوتر. تأكد من أنك متصل بشبكته.</string>
@@ -395,6 +403,12 @@
     <string name="hint_open_wifi_settings">فتح إعدادات Wi-Fi</string>
     <string name="hint_not_zyxel">يبدو أن الجهاز على هذا العنوان راوتر من ⁨%1$s⁩. يعمل التطبيق فقط مع راوترات Zyxel. إذا كان راوتر Zyxel لديك جهازًا منفصلًا، فأدخل عنوانه.</string>
     <string name="hint_zyxel_http_only">راوتر Zyxel على العنوان ⁨%1$s⁩ يستجيب عبر HTTP فقط، لكن التطبيق يحتاج إلى HTTPS. فعّل الوصول عبر HTTPS من الشبكة المحلية في إعدادات الإدارة عن بُعد في الراوتر أو حدّث برنامجه الثابت.</string>
+    <string name="check_running">جارٍ فحص الراوتر…</string>
+    <string name="check_supported">هذا الراوتر مدعوم</string>
+    <string name="check_unknown">تعذّر التعرّف على الراوتر. لا يزال بإمكانك محاولة تسجيل الدخول.</string>
+    <string name="check_again">إعادة الفحص</string>
+    <string name="hint_old_tls">الراوتر على العنوان ⁨%1$s⁩ يستجيب، لكن تعذّر إنشاء اتصال آمن: على الأرجح يستخدم برنامجه الثابت تشفيرًا قديمًا. حدّث البرنامج الثابت للراوتر ثم حاول مرة أخرى.</string>
+    <string name="hint_settings_closed">الراوتر على العنوان ⁨%1$s⁩ لا يتيح إعداداته لهذا الهاتف. يحدث ذلك في شبكة الضيوف، أو خلف مقوّي Wi-Fi، أو عند الاتصال بنقطة اتصال هاتف آخر. اتصل بشبكة Wi-Fi الرئيسية لراوتر Zyxel أو أدخل عنوانه.</string>
     <string name="hint_enter_address">إدخال عنوان آخر</string>
     <string name="hint_supported_routers">الراوترات المدعومة</string>
     <string name="supported_routers_text">راوترات Zyxel التي تُفتح واجهة الويب فيها على عنوان يبدأ بـ ⁨https://⁩: سلاسل VMG وEMG وEX وDX وPX وNR وEE. تم التأكد من: ⁨EMG3525-T50B/T50C⁩، ⁨EX3300-T0⁩، ⁨EX5601-T1⁩، ⁨DX3301-T0⁩، ⁨EE3100-00⁩، ⁨NR5103EV3⁩، ⁨PX3321-T1⁩، ⁨VMG3927-T50K⁩، ⁨VMG8623-T50B⁩، ⁨VMG8825-T50⁩. راوترات Keenetic (سابقًا ZyXEL Keenetic) غير مدعومة.</string>

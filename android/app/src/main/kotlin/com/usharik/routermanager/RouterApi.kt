@@ -25,10 +25,17 @@ data class RequestTrace(val endpoint: String, val status: Int, val ioError: Stri
  */
 data class BasicTrace(val status: Int, val json: Boolean, val keys: String)
 
+/** Подходит ли роутер приложению, судя по ответам, открытым без входа. */
+enum class RouterSupport { YES, NO, UNKNOWN }
+
+data class RouterIdentity(val support: RouterSupport, val basic: RouterBasic)
+
 interface RouterApi {
     /** Растёт при каждом входе: параллельные восстановления сессии не входят повторно. */
     val sessionGeneration: Int
     fun basicInfo(): RouterBasic
+    /** Что за роутер и подходит ли он — до входа и без пароля. */
+    fun identify(): RouterIdentity = basicInfo().let { RouterIdentity(if (it.model.isNotEmpty()) RouterSupport.YES else RouterSupport.UNKNOWN, it) }
     /** Вход; [onStep] сообщает, на каком шаге он сейчас (вызывается из потока запроса). */
     fun login(username: String, password: String, onStep: (LoginStep) -> Unit = {})
     /** Повторный вход, если с момента [generation] сессию ещё никто не восстановил. */
