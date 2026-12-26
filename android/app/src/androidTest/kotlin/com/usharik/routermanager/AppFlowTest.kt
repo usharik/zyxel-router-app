@@ -93,7 +93,8 @@ class AppFlowTest {
         rule.onNode(hasText(s(R.string.tab_overview)) and hasClickAction()).performClick()
         rule.onNodeWithText(s(R.string.block_internet)).performClick()
         waitForText(app.getString(R.string.selected_count, 0))
-        // Первое в списке: остальные баннер рекламы может вытеснить за край экрана.
+        // Первое в списке: остальные баннер рекламы может вытеснить за край экрана. Имя приходит после поиска в сети.
+        waitForText("iPhone")
         rule.onNodeWithText("iPhone", substring = true).performClick()
         waitForText(app.getString(R.string.selected_count, 1))
         // Обычное открытие вкладки выбор не включает.
