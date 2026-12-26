@@ -93,12 +93,13 @@ class AppFlowTest {
         rule.onNode(hasText(s(R.string.tab_overview)) and hasClickAction()).performClick()
         rule.onNodeWithText(s(R.string.block_internet)).performClick()
         waitForText(app.getString(R.string.selected_count, 0))
-        rule.onNodeWithText("Laptop", substring = true).performClick()
+        // Первое в списке: остальные баннер рекламы может вытеснить за край экрана.
+        rule.onNodeWithText("iPhone", substring = true).performClick()
         waitForText(app.getString(R.string.selected_count, 1))
         // Обычное открытие вкладки выбор не включает.
         rule.onNode(hasText(s(R.string.tab_overview)) and hasClickAction()).performClick()
         rule.onNode(hasText(s(R.string.tab_devices)) and hasClickAction()).performClick()
-        waitForText("Laptop")
+        waitForText("iPhone")
         assertTrue(rule.onAllNodesWithText(app.getString(R.string.selected_count, 0)).fetchSemanticsNodes().isEmpty())
     }
 
