@@ -24,6 +24,9 @@
     <string name="tab_routes">المسارات</string>
     <string name="tab_log">السجل</string>
     <string name="play_unavailable">خدمة Google Play غير متاحة الآن. حاول مرة أخرى لاحقًا.</string>
+    <string name="purchase_loading">جارٍ طلب السعر من Google Play…</string>
+    <string name="purchase_billing_unavailable">لا يمكن لخدمة Google Play قبول الدفع على هذا الهاتف أو لهذا الحساب. تحقق من حسابك وطرق الدفع في Google Play.</string>
+    <string name="purchase_no_product">لا تعرض خدمة Google Play هذا الشراء لحسابك الآن. حاول مرة أخرى لاحقًا.</string>
     <string name="refresh">تحديث</string>
     <string name="more_options">خيارات أخرى</string>
     <string name="menu_copy_diagnostics">نسخ بيانات التشخيص بدون بيانات شخصية</string>

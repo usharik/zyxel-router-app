@@ -621,10 +621,26 @@ private fun MainScreen(s: UiState, vm: RouterViewModel, ads: AdsController) {
         delay(8_000)
         if (internetUp && !s.demo && activity != null) ads.maybeAskReview(activity)
     }
-    val playUnavailable = stringResource(R.string.play_unavailable)
+    val purchaseNotice by ads.purchases.notice.collectAsStateWithLifecycle()
+    val purchaseText = when (val n = purchaseNotice) {
+        null -> null
+        PurchaseNotice.Loading -> stringResource(R.string.purchase_loading)
+        is PurchaseNotice.Failed -> stringResource(
+            when (n.problem) {
+                PurchaseProblem.BILLING_UNAVAILABLE -> R.string.purchase_billing_unavailable
+                PurchaseProblem.NO_PRODUCT -> R.string.purchase_no_product
+                PurchaseProblem.PLAY_ERROR -> R.string.play_unavailable
+            },
+        )
+    }
+    LaunchedEffect(purchaseNotice) {
+        // Новое состояние отменяет показ прежнего: «Запрашиваем цену…» исчезает, как только Play ответил.
+        if (purchaseText != null) snackbar.showSnackbar(purchaseText, duration = if (purchaseNotice == PurchaseNotice.Loading) SnackbarDuration.Indefinite else SnackbarDuration.Long)
+        ads.purchases.clearNotice()
+    }
     val diagnosticsCopied = stringResource(R.string.diagnostics_copied)
     val buyRemoveAds: (String) -> Unit = { source ->
-        if (activity == null || !ads.buyRemoveAds(activity, source)) scope.launch { snackbar.showSnackbar(playUnavailable) }
+        if (activity != null) ads.buyRemoveAds(activity, source)
     }
     val section = TabSections[tab]
     LaunchedEffect(tab) {

@@ -24,6 +24,9 @@
     <string name="tab_routes">রুট</string>
     <string name="tab_log">লগ</string>
     <string name="play_unavailable">Google Play এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন।</string>
+    <string name="purchase_loading">Google Play থেকে দাম জানা হচ্ছে…</string>
+    <string name="purchase_billing_unavailable">এই ফোনে বা এই অ্যাকাউন্টের জন্য Google Play পেমেন্ট নিতে পারছে না। Google Play-তে অ্যাকাউন্ট ও পেমেন্ট পদ্ধতি দেখুন।</string>
+    <string name="purchase_no_product">Google Play এখন আপনার অ্যাকাউন্টের জন্য এই কেনাকাটা দিচ্ছে না। পরে আবার চেষ্টা করুন।</string>
     <string name="refresh">রিফ্রেশ করুন</string>
     <string name="more_options">আরও বিকল্প</string>
     <string name="menu_copy_diagnostics">ব্যক্তিগত তথ্য ছাড়া ডায়াগনস্টিকস কপি করুন</string>

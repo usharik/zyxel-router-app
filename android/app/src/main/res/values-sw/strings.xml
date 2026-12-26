@@ -24,6 +24,9 @@
     <string name="tab_routes">Njia</string>
     <string name="tab_log">Rekodi</string>
     <string name="play_unavailable">Google Play haipatikani kwa sasa. Jaribu tena baadaye.</string>
+    <string name="purchase_loading">Inauliza bei kutoka Google Play…</string>
+    <string name="purchase_billing_unavailable">Google Play haiwezi kupokea malipo kwenye simu hii au kwa akaunti hii. Kagua akaunti yako na njia za malipo kwenye Google Play.</string>
+    <string name="purchase_no_product">Google Play haitoi ununuzi huu kwa akaunti yako kwa sasa. Jaribu tena baadaye.</string>
     <string name="refresh">Onyesha upya</string>
     <string name="more_options">Chaguo zaidi</string>
     <string name="menu_copy_diagnostics">Nakili data ya uchunguzi bila taarifa binafsi</string>

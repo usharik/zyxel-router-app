@@ -24,6 +24,9 @@
     <string name="tab_routes">Routes</string>
     <string name="tab_log">Log</string>
     <string name="play_unavailable">Google Play is unavailable right now. Try again later.</string>
+    <string name="purchase_loading">Asking Google Play for the price…</string>
+    <string name="purchase_billing_unavailable">Google Play can’t take payments on this phone or for this account. Check your account and payment methods in Google Play.</string>
+    <string name="purchase_no_product">Google Play doesn’t offer this purchase for your account right now. Try again later.</string>
     <string name="refresh">Refresh</string>
     <string name="more_options">More options</string>
     <string name="menu_copy_diagnostics">Copy diagnostics without personal data</string>

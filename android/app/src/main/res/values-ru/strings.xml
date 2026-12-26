@@ -24,6 +24,9 @@
     <string name="tab_routes">Маршруты</string>
     <string name="tab_log">Журнал</string>
     <string name="play_unavailable">Google Play сейчас недоступен. Попробуйте позже.</string>
+    <string name="purchase_loading">Запрашиваем цену в Google Play…</string>
+    <string name="purchase_billing_unavailable">Google Play не принимает оплату на этом телефоне или для этого аккаунта. Проверьте аккаунт и способы оплаты в Google Play.</string>
+    <string name="purchase_no_product">Google Play сейчас не предлагает эту покупку вашему аккаунту. Попробуйте позже.</string>
     <string name="refresh">Обновить</string>
     <string name="more_options">Ещё</string>
     <string name="menu_copy_diagnostics">Скопировать диагностику без личных данных</string>

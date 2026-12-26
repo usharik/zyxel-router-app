@@ -24,6 +24,9 @@
     <string name="tab_routes">Routen</string>
     <string name="tab_log">Protokoll</string>
     <string name="play_unavailable">Google Play ist gerade nicht verfügbar. Versuchen Sie es später erneut.</string>
+    <string name="purchase_loading">Preis wird bei Google Play abgefragt…</string>
+    <string name="purchase_billing_unavailable">Google Play nimmt auf diesem Telefon oder für dieses Konto keine Zahlungen an. Prüfen Sie Konto und Zahlungsmethoden in Google Play.</string>
+    <string name="purchase_no_product">Google Play bietet diesen Kauf für Ihr Konto gerade nicht an. Versuchen Sie es später erneut.</string>
     <string name="refresh">Aktualisieren</string>
     <string name="more_options">Weitere Optionen</string>
     <string name="menu_copy_diagnostics">Diagnose ohne persönliche Daten kopieren</string>

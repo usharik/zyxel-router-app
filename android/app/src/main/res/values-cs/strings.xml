@@ -24,6 +24,9 @@
     <string name="tab_routes">Trasy</string>
     <string name="tab_log">Protokol</string>
     <string name="play_unavailable">Google Play teď není dostupný. Zkuste to později.</string>
+    <string name="purchase_loading">Zjišťujeme cenu v Google Play…</string>
+    <string name="purchase_billing_unavailable">Google Play na tomto telefonu nebo pro tento účet nepřijímá platby. Zkontrolujte účet a platební metody v Google Play.</string>
+    <string name="purchase_no_product">Google Play teď tento nákup vašemu účtu nenabízí. Zkuste to později.</string>
     <string name="refresh">Obnovit</string>
     <string name="more_options">Další možnosti</string>
     <string name="menu_copy_diagnostics">Kopírovat diagnostiku bez osobních údajů</string>
