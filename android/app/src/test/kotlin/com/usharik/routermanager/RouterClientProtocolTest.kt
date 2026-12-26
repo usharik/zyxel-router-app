@@ -225,6 +225,40 @@ class RouterClientProtocolTest {
         assertTrue(c.snapshot().wifi.isNotEmpty())
     }
 
+    @Test fun routerIsIdentifiedWithoutPassword() {
+        val known = RouterClient(address, pins).identify()
+        assertEquals(RouterSupport.YES, known.support)
+        assertEquals("VMG8623-T50B", known.basic.model)
+        // Модель не названа, но ключ для входа есть — API тот же.
+        control("/__test/config", """{"noModel":true}""")
+        val unnamed = RouterClient(address, pins).identify()
+        assertEquals(RouterSupport.YES, unnamed.support)
+        assertEquals("", unnamed.basic.model)
+        control("/__test/config", """{"foreign":true}""")
+        assertEquals(RouterSupport.NO, RouterClient(address, pins).identify().support)
+        assertThrows(RouterException.UnsupportedRouter::class.java) { RouterClient(address, pins).login("admin", "testpass") }
+        assertNull("проверка ничего не закрепляет", pins.get("127.0.0.1"))
+        assertEquals("паролей роутер не видел", 0, control("/__test/state").getInt("fails"))
+    }
+
+    @Test fun fingerprintReadsHttpsPageAndCertificate() {
+        control("/__test/config", """{"foreign":true}""")
+        val fp = fingerprintRouter(address, httpPort = ServerSocket(0).use { it.localPort })
+        assertEquals(404, fp.httpsStatus)
+        assertEquals("", fp.httpsError)
+        assertEquals("refused", fp.httpError)
+        assertEquals(RouterVendor.TPLINK, fp.vendor)
+        assertEquals("сертификат прочитан", RouterVendor.UNKNOWN, fp.certVendor)
+    }
+
+    @Test fun connectionsGoThroughTheGivenRoute() {
+        val opened = java.util.concurrent.atomic.AtomicInteger()
+        val c = RouterClient(address, pins) { url -> opened.incrementAndGet(); url.openConnection() }
+        c.login("admin", "testpass")
+        c.snapshot()
+        assertEquals("каждый запрос — через переданную сеть", 5, opened.get())
+    }
+
     @Test fun logoutClosesClient() {
         val c = signedIn()
         c.logout()

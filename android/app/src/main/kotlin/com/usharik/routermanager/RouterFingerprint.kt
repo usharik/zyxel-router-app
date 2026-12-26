@@ -1,5 +1,6 @@
 package com.usharik.routermanager
 
+import java.net.Socket
 import java.net.URL
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -9,6 +10,7 @@ import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 
 /**
  * Что за устройство отвечает по адресу роутера, если войти не удалось: по ответам на GET / по HTTP и HTTPS и по
@@ -31,6 +33,14 @@ data class RouterFingerprint(
     val model: String,
     /** Производитель по полям сертификата HTTPS: часто единственная подсказка, если страница — пустой каркас на JS. */
     val certVendor: RouterVendor,
+    /** Почему не ответил порт 80 и порт HTTPS, одним словом ([RouterClient.ioErrorKind]); пусто — ответил. */
+    val httpError: String = "",
+    val httpsError: String = "",
+    /**
+     * Есть ли на порту 80 тот же API Zyxel (`getBasicInformation`), если HTTPS нет; null — не проверяли. Входа по HTTP
+     * в приложении нет: это нужно, чтобы понять, сколько таких роутеров он открыл бы.
+     */
+    val zyxelApiOverHttp: Boolean? = null,
 ) {
     /** Название для экрана: производитель и модель, что из них известно; null — ничего. */
     val displayName: String?
@@ -51,6 +61,9 @@ data class RouterFingerprint(
         put("fp_cert", certVendor.code)
         if (server.isNotEmpty()) put("fp_server", server)
         if (model.isNotEmpty()) put("fp_model", model)
+        if (httpError.isNotEmpty()) put("fp_http_io", httpError)
+        if (httpsError.isNotEmpty()) put("fp_https_io", httpsError)
+        zyxelApiOverHttp?.let { put("fp_http_api", if (it) "yes" else "no") }
     }
 
     companion object {
@@ -59,11 +72,12 @@ data class RouterFingerprint(
         /** Разбор сырых ответов: [http] и [https] — строка статуса, заголовки и начало тела; [certificate] — субъект и издатель. */
         fun of(http: String?, https: String?, certificate: String?): RouterFingerprint {
             val certVendor = if (certificate == null) RouterVendor.NO_ANSWER else RouterVendor.of(certificate)
+            val model = listOfNotNull(https, http).firstNotNullOfOrNull { modelOf(it).ifEmpty { null } }.orEmpty()
             // Страница точнее сертификата: сертификат бывает от чипа или прошивки, а не от производителя роутера.
             val vendor = listOf(RouterVendor.of(https), RouterVendor.of(http), certVendor).firstOrNull { it.display != null }
+                ?: RouterVendor.ofModel(model)
                 ?: if (https != null || http != null) RouterVendor.UNKNOWN else RouterVendor.NO_ANSWER
             val server = serverOf(https).ifEmpty { serverOf(http) }
-            val model = listOfNotNull(https, http).firstNotNullOfOrNull { modelOf(it).ifEmpty { null } }.orEmpty()
             return RouterFingerprint(vendor, statusOf(http), statusOf(https), server, model, certVendor)
         }
 
@@ -119,30 +133,45 @@ data class RouterFingerprint(
 /**
  * Снимает [RouterFingerprint] с частного адреса: HTTP на порту 80 и HTTPS на порту адреса одновременно, не дольше
  * [timeoutMs]. Отправляется только «GET /» — без пароля и cookie, поэтому HTTPS здесь принимает любой сертификат:
- * его поля нужны лишь для того, чтобы узнать производителя. Не на главном потоке.
+ * его поля нужны лишь для того, чтобы узнать производителя. [bind] привязывает сокет к нужной сети телефона
+ * (см. [routeToRouter]). Не на главном потоке.
  */
-internal fun fingerprintRouter(address: String, timeoutMs: Long = 3_000): RouterFingerprint {
+internal fun fingerprintRouter(address: String, timeoutMs: Long = 3_000, httpPort: Int = 80, bind: (Socket) -> Unit = {}): RouterFingerprint {
     val (host, port) = RouterClient.parseAddress(address) ?: return RouterFingerprint.NONE
     if (!RouterClient.isPrivateIPv4(host)) return RouterFingerprint.NONE
     val deadline = System.currentTimeMillis() + timeoutMs
     return runBlocking(Dispatchers.IO) {
-        val http = async { runCatching { httpExchange(URL("http://$host/"), deadline, limit = 16 * 1024) }.getOrNull() }
+        val http = async { attempt { httpExchange(URL("http://$host:$httpPort/"), deadline, limit = 16 * 1024, bind = bind) } }
         var certificate: String? = null
         val https = async {
-            runCatching {
-                httpExchange(URL("https://$host:${port ?: 443}/"), deadline, trustAnySockets, limit = 16 * 1024) { socket ->
+            attempt {
+                httpExchange(URL("https://$host:${port ?: 443}/"), deadline, trustAnySockets, limit = 16 * 1024, bind = bind) { socket ->
                     val tls = socket as SSLSocket
                     tls.startHandshake()
                     (tls.session.peerCertificates.firstOrNull() as? X509Certificate)?.let {
                         certificate = it.subjectX500Principal.name + "\n" + it.issuerX500Principal.name
                     }
                 }
-            }.getOrNull()
+            }
         }
-        val httpsReply = https.await()
-        RouterFingerprint.of(http.await(), httpsReply, certificate)
+        val (httpsReply, httpsError) = https.await()
+        val (httpReply, httpError) = http.await()
+        val seen = RouterFingerprint.of(httpReply, httpsReply, certificate).copy(httpError = httpError, httpsError = httpsError)
+        // Только HTTP, и это Zyxel или неизвестно кто: проверяем, тот ли там API. Ответ открыт без входа, пароля в запросе нет.
+        if (httpsReply != null || httpReply == null || (seen.vendor != RouterVendor.ZYXEL && seen.vendor != RouterVendor.UNKNOWN)) return@runBlocking seen
+        val (basic, _) = attempt { httpExchange(URL("http://$host:$httpPort/getBasicInformation"), System.currentTimeMillis() + HTTP_API_TIMEOUT_MS, limit = 16 * 1024, bind = bind) }
+        val json = basic?.takeIf { RouterFingerprint.statusOf(it) == 200 }?.let { runCatching { JSONObject(it.substringAfter("\r\n\r\n")) }.getOrNull() }
+        val model = str(json?.opt("ModelName"))
+        val zyxel = model.isNotEmpty()
+        seen.copy(zyxelApiOverHttp = zyxel, vendor = if (zyxel) RouterVendor.ZYXEL else seen.vendor, model = if (zyxel) model.take(20) else seen.model)
     }
 }
+
+private const val HTTP_API_TIMEOUT_MS = 1_500L
+
+/** Ответ или вид ошибки одним словом; ответа нет, а исключения не было — вышло время. */
+private inline fun attempt(block: () -> String?): Pair<String?, String> =
+    try { block().let { it to if (it == null) "timeout" else "" } } catch (e: Exception) { null to RouterClient.ioErrorKind(e) }
 
 /** TLS без проверки сертификата — только для [fingerprintRouter], где ничего секретного не отправляется. */
 private val trustAnySockets by lazy {

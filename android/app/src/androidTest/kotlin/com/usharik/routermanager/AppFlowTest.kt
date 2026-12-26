@@ -32,11 +32,14 @@ import org.junit.runner.RunWith
 class AppFlowTest {
     @get:Rule val rule = createEmptyComposeRule()
     private val app = ApplicationProvider.getApplicationContext<ZyxelApp>()
+    private val connectRouter = app.connectRouter
+    private val probeRouter = app.probeRouter
     private var scenario: ActivityScenario<MainActivity>? = null
 
     @Before fun launch() {
         listOf("router", "devices").forEach { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
         app.connectRouter = { _, _ -> DemoRouter() }
+        app.probeRouter = { RouterFingerprint.NONE }
         app.network = { NetworkContext.UNKNOWN }   // шлюз эмулятора не должен подменять адрес по умолчанию
         app.ads.consent.formsEnabled = false
         scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -44,7 +47,8 @@ class AppFlowTest {
 
     @After fun close() {
         scenario?.close()
-        app.connectRouter = ::RouterClient
+        app.connectRouter = connectRouter
+        app.probeRouter = probeRouter
         app.network = { currentNetwork(app) }
         app.ads.consent.formsEnabled = true
     }
