@@ -485,6 +485,9 @@ class RouterViewModel(
     /** Проверки, о которых уже сообщено в этом процессе (адрес и итог): одно событие, а не на каждое открытие экрана. */
     private val reportedChecks = mutableSetOf<String>()
 
+    /** Блокировка входа роутером: адрес и до какого момента (elapsedRealtime). Только для него кнопка «Войти» ждёт. */
+    private var lock: Pair<String, Long>? = null
+
     init {
         viewModelScope.launch {
             // Первый запуск: роутер, к которому подключён телефон, вероятнее адреса по умолчанию (у многих 192.168.0.1 или 10.0.0.1).
@@ -510,9 +513,6 @@ class RouterViewModel(
             if (locked && left > 0 && store.lockedHost.let { it.isEmpty() || it == host }) showLock(host, left)
         }
     }
-
-    /** Блокировка входа роутером: адрес и до какого момента (elapsedRealtime). Только для него кнопка «Войти» ждёт. */
-    private var lock: Pair<String, Long>? = null
 
     /** Приложение открыли, пока роутер ещё не принимает вход: говорим, сколько ждать, а не даём продлить блокировку. */
     private fun showLock(host: String, seconds: Int) {
