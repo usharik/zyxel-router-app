@@ -9,6 +9,12 @@
     <string name="hide_password">पासवर्ड छिपाएं</string>
     <string name="show_password">पासवर्ड दिखाएं</string>
     <string name="remember_password">पासवर्ड याद रखें</string>
+    <string name="password_help">पासवर्ड कहां मिलेगा?</string>
+    <string name="password_help_text">राउटर के नीचे या पीछे लगा लेबल देखें. आपको राउटर की सेटिंग का पासवर्ड चाहिए: यह यूज़रनेम (आम तौर पर admin) के पास छपा होता है. वाई-फ़ाई का पासवर्ड, जिससे फ़ोन कनेक्ट करते हैं, अलग होता है.</string>
+    <string name="password_help_sample">लेबल का उदाहरण; आपका अलग दिख सकता है</string>
+    <string name="password_help_needed">यहां यही डालें</string>
+    <string name="password_help_wifi">सिर्फ़ वाई-फ़ाई के लिए, यहां काम नहीं करेगा</string>
+    <string name="password_help_changed">अगर लेबल वाला पासवर्ड काम नहीं करता, तो उसे सेटअप के समय या इंटरनेट कंपनी ने बदला है. राउटर सेट करने वाले व्यक्ति या इंटरनेट कंपनी से पूछें.</string>
     <string name="trust_new_certificate">नए सर्टिफ़िकेट पर भरोसा करें</string>
     <string name="sign_in">साइन इन करें</string>
     <string name="tab_overview">सारांश</string>
@@ -197,7 +203,7 @@
     <string name="log_empty">कोई एंट्री नहीं</string>
     <string name="err_bad_address">राउटर का लोकल IP पता लिखें, जैसे 192.168.1.1.</string>
     <string name="err_invalid_credentials">यूज़रनेम या पासवर्ड गलत है. यहां वाई-फ़ाई का नहीं, राउटर का अपना पासवर्ड चाहिए; यह अक्सर राउटर के लेबल पर लिखा होता है.</string>
-    <string name="err_locked">राउटर ने कुछ देर के लिए साइन इन रोक दिया है. %1$d सेकंड रुकें.</string>
+    <string name="err_locked">कई बार गलत पासवर्ड डालने पर राउटर ने कुछ देर के लिए साइन इन रोक दिया है. %1$s बाद फिर कोशिश करें. उससे पहले कोशिश करने पर रोक बढ़ सकती है; तब तक राउटर के लेबल पर पासवर्ड देख लें.</string>
     <string name="err_session_expired">सेशन खत्म हो गया. फिर से साइन इन करें.</string>
     <string name="err_session_refreshed">सेशन फिर से शुरू किया गया. वही काम दोबारा करें.</string>
     <string name="err_unreachable">राउटर तक पहुंच नहीं हो पा रही. देखें कि आप उसके नेटवर्क से कनेक्ट हैं या नहीं.</string>

@@ -9,6 +9,12 @@
     <string name="hide_password">Hide password</string>
     <string name="show_password">Show password</string>
     <string name="remember_password">Remember password</string>
+    <string name="password_help">Where do I find the password?</string>
+    <string name="password_help_text">Look at the label on the bottom or back of the router. You need the password for the router’s settings: it is printed next to the user name (usually admin). The Wi-Fi password, the one you use to connect phones, is a different one.</string>
+    <string name="password_help_sample">Example of a label; yours may look different</string>
+    <string name="password_help_needed">Enter this one here</string>
+    <string name="password_help_wifi">Only for Wi-Fi, won’t work here</string>
+    <string name="password_help_changed">If the password from the label doesn’t work, it was changed during setup or by your internet provider. Ask whoever set up the router, or the provider.</string>
     <string name="trust_new_certificate">Trust the new certificate</string>
     <string name="sign_in">Sign in</string>
     <string name="tab_overview">Overview</string>
@@ -197,7 +203,7 @@
     <string name="log_empty">No entries</string>
     <string name="err_bad_address">Enter the router\'s local IP address, for example 192.168.1.1.</string>
     <string name="err_invalid_credentials">Wrong user name or password. This is the password of the router itself, not of the Wi-Fi network; it is often printed on the router’s label.</string>
-    <string name="err_locked">The router has temporarily blocked sign-in. Wait %1$d s.</string>
+    <string name="err_locked">The router has blocked sign-in for a while after several wrong passwords. Try again in %1$s. Trying earlier can extend the block; meanwhile, check the password on the router’s label.</string>
     <string name="err_session_expired">Session expired. Sign in again.</string>
     <string name="err_session_refreshed">The session was renewed. Repeat the action.</string>
     <string name="err_unreachable">The router is unreachable. Check that you are connected to its network.</string>

@@ -9,6 +9,12 @@
     <string name="hide_password">Ficha nenosiri</string>
     <string name="show_password">Onyesha nenosiri</string>
     <string name="remember_password">Kumbuka nenosiri</string>
+    <string name="password_help">Nitapata wapi nenosiri?</string>
+    <string name="password_help_text">Angalia lebo iliyo chini au nyuma ya ruta. Unahitaji nenosiri la mipangilio ya ruta: limechapishwa karibu na jina la mtumiaji (kwa kawaida admin). Nenosiri la Wi-Fi, unalotumia kuunganisha simu, ni tofauti.</string>
+    <string name="password_help_sample">Mfano wa lebo; yako inaweza kuonekana tofauti</string>
+    <string name="password_help_needed">Weka hili hapa</string>
+    <string name="password_help_wifi">Ni la Wi-Fi tu, halitafanya kazi hapa</string>
+    <string name="password_help_changed">Ikiwa nenosiri la kwenye lebo halifanyi kazi, lilibadilishwa wakati wa kuweka mipangilio au na mtoa huduma wa intaneti. Muulize aliyesanidi ruta au mtoa huduma.</string>
     <string name="trust_new_certificate">Amini cheti kipya</string>
     <string name="sign_in">Ingia</string>
     <string name="tab_overview">Muhtasari</string>
@@ -197,7 +203,7 @@
     <string name="log_empty">Hakuna maingizo</string>
     <string name="err_bad_address">Weka anwani ya IP ya ndani ya ruta, kwa mfano 192.168.1.1.</string>
     <string name="err_invalid_credentials">Jina la mtumiaji au nenosiri si sahihi. Tumia nenosiri la ruta yenyewe, si la Wi-Fi; mara nyingi limeandikwa kwenye lebo ya ruta.</string>
-    <string name="err_locked">Ruta imezuia kuingia kwa muda. Subiri sek %1$d.</string>
+    <string name="err_locked">Baada ya manenosiri kadhaa yasiyo sahihi, ruta imezuia kuingia kwa muda. Jaribu tena baada ya %1$s. Kujaribu mapema kunaweza kuongeza muda wa kizuizi; kwa sasa kagua nenosiri kwenye lebo ya ruta.</string>
     <string name="err_session_expired">Kipindi kimeisha. Ingia tena.</string>
     <string name="err_session_refreshed">Kipindi kimesasishwa. Rudia kitendo.</string>
     <string name="err_unreachable">Ruta haipatikani. Hakikisha umeunganishwa kwenye mtandao wake.</string>

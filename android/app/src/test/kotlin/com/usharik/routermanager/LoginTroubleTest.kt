@@ -50,6 +50,13 @@ class LoginTroubleTest {
         assertEquals(60_000L, loginCooldownMs(100))
     }
 
+    @Test fun lockTimeIsSane() {
+        assertEquals("роутер не назвал время", 60, lockSeconds(0))
+        assertEquals(45, lockSeconds(45))
+        assertEquals(300, lockSeconds(300))
+        assertEquals(3600, lockSeconds(300_000))
+    }
+
     @Test fun onlyRefusalsAfterSendingPasswordCount() {
         assertTrue(countsTowardsCooldown(RouterException.DataRefused(504)))
         assertTrue(countsTowardsCooldown(RouterException.InvalidCredentials))

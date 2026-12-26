@@ -9,6 +9,12 @@
     <string name="hide_password">পাসওয়ার্ড লুকান</string>
     <string name="show_password">পাসওয়ার্ড দেখান</string>
     <string name="remember_password">পাসওয়ার্ড মনে রাখুন</string>
+    <string name="password_help">পাসওয়ার্ড কোথায় পাব?</string>
+    <string name="password_help_text">রাউটারের নিচে বা পেছনের লেবেল দেখুন। আপনার দরকার রাউটারের সেটিংসের পাসওয়ার্ড: এটি ইউজারনেমের (সাধারণত admin) পাশে ছাপা থাকে। যে Wi-Fi পাসওয়ার্ড দিয়ে ফোন সংযোগ করেন, সেটি আলাদা।</string>
+    <string name="password_help_sample">লেবেলের উদাহরণ; আপনারটি অন্যরকম হতে পারে</string>
+    <string name="password_help_needed">এখানে এটি লিখুন</string>
+    <string name="password_help_wifi">শুধু Wi-Fi-এর জন্য, এখানে কাজ করবে না</string>
+    <string name="password_help_changed">লেবেলের পাসওয়ার্ড কাজ না করলে সেটআপের সময় বা ইন্টারনেট প্রোভাইডার তা বদলেছে। যিনি রাউটার সেটআপ করেছেন তাঁকে বা প্রোভাইডারকে জিজ্ঞাসা করুন।</string>
     <string name="trust_new_certificate">নতুন সার্টিফিকেট বিশ্বাস করুন</string>
     <string name="sign_in">লগইন করুন</string>
     <string name="tab_overview">সারাংশ</string>
@@ -197,7 +203,7 @@
     <string name="log_empty">কোনো এন্ট্রি নেই</string>
     <string name="err_bad_address">রাউটারের লোকাল IP ঠিকানা লিখুন, যেমন 192.168.1.1।</string>
     <string name="err_invalid_credentials">ইউজারনেম বা পাসওয়ার্ড ভুল। এখানে Wi-Fi-এর নয়, রাউটারের নিজের পাসওয়ার্ড দরকার; এটি প্রায়ই রাউটারের লেবেলে লেখা থাকে।</string>
-    <string name="err_locked">রাউটার সাময়িকভাবে লগইন বন্ধ রেখেছে। %1$d সেকেন্ড অপেক্ষা করুন।</string>
+    <string name="err_locked">কয়েকবার ভুল পাসওয়ার্ড দেওয়ায় রাউটার কিছুক্ষণের জন্য লগইন বন্ধ রেখেছে। %1$s পরে আবার চেষ্টা করুন। তার আগে চেষ্টা করলে সময় বাড়তে পারে; ততক্ষণে রাউটারের লেবেলে পাসওয়ার্ড দেখে নিন।</string>
     <string name="err_session_expired">সেশনের মেয়াদ শেষ। আবার লগইন করুন।</string>
     <string name="err_session_refreshed">সেশন নতুন করা হয়েছে। কাজটি আবার করুন।</string>
     <string name="err_unreachable">রাউটারে পৌঁছানো যাচ্ছে না। আপনি এর নেটওয়ার্কে সংযুক্ত আছেন কি না দেখুন।</string>

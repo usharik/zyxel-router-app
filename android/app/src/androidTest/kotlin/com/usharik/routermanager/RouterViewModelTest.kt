@@ -360,6 +360,26 @@ class RouterViewModelTest {
         createViewModel()
         waitFor("экран входа") { it.phase == Phase.LOGIN }
         assertEquals("автовход не продлевает блокировку", 0, router.logins.get())
+        waitFor("сказано, сколько ждать") { it.error != null && it.loginRetryAt > android.os.SystemClock.elapsedRealtime() }
+        onMain { vm.submitLogin() }
+        Thread.sleep(200)
+        assertEquals("и кнопка ждёт", 0, router.logins.get())
+    }
+
+    @Test fun lockPausesSignInOnlyForThatRouter() {
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        router.loginError = RouterException.Locked(300)
+        submit()
+        waitFor("блокировка") { it.error != null && !it.busy }
+        assertTrue("кнопка ждёт названное роутером время", vm.state.value.loginRetryAt > android.os.SystemClock.elapsedRealtime() + 290_000)
+        assertTrue("показано, где искать пароль", vm.state.value.passwordTrouble)
+        assertTrue("время — в минутах", waitText(app.resources, 300) in vm.state.value.error!!)
+        val until = vm.state.value.loginRetryAt
+        onMain { vm.setAddress("192.168.1.2") }
+        assertEquals("другой роутер вход не блокировал", 0L, vm.state.value.loginRetryAt)
+        onMain { vm.setAddress(host) }
+        assertEquals("а этот — всё ещё да", until, vm.state.value.loginRetryAt)
     }
 
     @Test fun deletingProfileIsVisibleAndNotRepeated() {

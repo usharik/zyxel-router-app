@@ -103,6 +103,8 @@ data class UiState(
     val hint: UnreachableHint? = null,
     /** До какого момента ([android.os.SystemClock.elapsedRealtime]) вход недоступен после нескольких отказов подряд; 0 — доступен. */
     val loginRetryAt: Long = 0,
+    /** Последний вход не прошёл из-за пароля (неверный или роутер заблокировал вход): экран сам показывает, где его искать. */
+    val passwordTrouble: Boolean = false,
 )
 
 /**
@@ -483,6 +485,9 @@ class RouterViewModel(
     /** Проверки, о которых уже сообщено в этом процессе (адрес и итог): одно событие, а не на каждое открытие экрана. */
     private val reportedChecks = mutableSetOf<String>()
 
+    /** Блокировка входа роутером: адрес и до какого момента (elapsedRealtime). Только для него кнопка «Войти» ждёт. */
+    private var lock: Pair<String, Long>? = null
+
     init {
         viewModelScope.launch {
             // Первый запуск: роутер, к которому подключён телефон, вероятнее адреса по умолчанию (у многих 192.168.0.1 или 10.0.0.1).
@@ -503,7 +508,17 @@ class RouterViewModel(
             if (state.value.phase != Phase.STARTING) return@launch
             val locked = System.currentTimeMillis() < store.lockedUntil
             if (saved != null && known && !locked) login() else state.update { it.copy(phase = Phase.LOGIN) }
+            val left = ((store.lockedUntil - System.currentTimeMillis() + 999) / 1000).toInt()
+            val host = RouterClient.hostOf(state.value.address)
+            if (locked && left > 0 && store.lockedHost.let { it.isEmpty() || it == host }) showLock(host, left)
         }
+    }
+
+    /** Приложение открыли, пока роутер ещё не принимает вход: говорим, сколько ждать, а не даём продлить блокировку. */
+    private fun showLock(host: String, seconds: Int) {
+        val until = android.os.SystemClock.elapsedRealtime() + seconds * 1000L
+        lock = host to until
+        state.update { it.copy(error = text(RouterException.Locked(seconds)), loginRetryAt = until, passwordTrouble = true) }
     }
 
     /** Текст ошибки на языке пользователя. */
@@ -518,7 +533,9 @@ class RouterViewModel(
             // Подсказка «телефон подключён к другому адресу» живёт, пока введён не он; остальные относятся к прежнему
             // адресу и пропадают вместе с текстом ошибки — иначе красная ошибка висела бы без объяснения.
             val hint = (it.hint as? UnreachableHint.OtherAddress)?.takeIf { h -> h.gateway != value.trim() }
-            it.copy(address = value, certificateFingerprint = null, hint = hint, error = if (hint != null) it.error else null)
+            // Блокировка относится к тому роутеру, который её поставил: к другому адресу входить можно сразу.
+            val retryAt = lock?.let { (host, until) -> if (host == RouterClient.hostOf(value)) until else 0L } ?: it.loginRetryAt
+            it.copy(address = value, certificateFingerprint = null, hint = hint, error = if (hint != null) it.error else null, loginRetryAt = retryAt, passwordTrouble = false)
         }
         probe(debounceMs = 700)
     }
@@ -626,7 +643,7 @@ class RouterViewModel(
         val s = state.value
         val attempt = ++loginAttempt
         val startedAt = android.os.SystemClock.elapsedRealtime()
-        state.update { it.copy(busy = true, error = null, hint = null, certificateFingerprint = null, loginStep = LoginStep.CONNECTING) }
+        state.update { it.copy(busy = true, error = null, hint = null, certificateFingerprint = null, passwordTrouble = false, loginStep = LoginStep.CONNECTING) }
         var c: RouterApi? = null
         // Отменённый вход доходит до конца в фоне (блокирующий запрос не прервать) — его результат не нужен,
         // а сессию, если роутер успел её открыть, закрываем, чтобы не занимать место для следующего входа.
@@ -769,7 +786,8 @@ class RouterViewModel(
         val failedClient = attempt ?: client
         failedLogins++
         if (countsTowardsCooldown(e)) refusedLogins++
-        val pause = loginCooldownMs(refusedLogins)
+        val locked = (e as? RouterException.Locked)?.let { lockSeconds(it.seconds) }
+        val pause = maxOf(loginCooldownMs(refusedLogins), (locked ?: 0) * 1000L)
         val address = s.address
         val phase = s.phase.name.lowercase()
         val step = s.loginStep?.name?.lowercase() ?: "none"
@@ -836,7 +854,12 @@ class RouterViewModel(
                 state.update { if (it.phase == Phase.LOGIN && !it.busy && it.address == address && it.error != null) it.copy(hint = hint) else it }
             }
         }
-        if (e is RouterException.Locked) store.lockedUntil = System.currentTimeMillis() + e.seconds.coerceAtLeast(60) * 1000L
+        val retryAt = if (pause > 0) android.os.SystemClock.elapsedRealtime() + pause else 0
+        lock = if (locked == null) null else {
+            store.lockedUntil = System.currentTimeMillis() + locked * 1000L
+            store.lockedHost = RouterClient.hostOf(address)
+            RouterClient.hostOf(address) to retryAt
+        }
         if (e is RouterException.InvalidCredentials) {
             store.clearPassword()
             state.update { it.copy(password = "") }
@@ -849,7 +872,7 @@ class RouterViewModel(
                 error = text(e), busy = false, loginStep = null, saveState = SaveState.Idle, rebooting = false, demo = false, hint = null,
                 sectionsBusy = emptySet(), deletingProfiles = emptySet(), writingParental = emptySet(), blockingDevices = emptySet(), blockingLeft = 0, blockErrors = emptyMap(), refreshing = false,
                 certificateFingerprint = (e as? RouterException.CertificateChanged)?.fingerprint,
-                loginRetryAt = if (pause > 0) android.os.SystemClock.elapsedRealtime() + pause else 0,
+                loginRetryAt = retryAt, passwordTrouble = e is RouterException.InvalidCredentials || locked != null,
             )
         }
     }

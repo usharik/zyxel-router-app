@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,11 +36,17 @@ class AppFlowTest {
     private val app = ApplicationProvider.getApplicationContext<ZyxelApp>()
     private val connectRouter = app.connectRouter
     private val probeRouter = app.probeRouter
+    @Volatile private var refuse = false
     private var scenario: ActivityScenario<MainActivity>? = null
 
     @Before fun launch() {
         listOf("router", "devices").forEach { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
-        app.connectRouter = { _, _ -> DemoRouter() }
+        app.connectRouter = { _, _ ->
+            val demo = DemoRouter()
+            if (!refuse) demo else object : RouterApi by demo {
+                override fun login(username: String, password: String, onStep: (LoginStep) -> Unit) = throw RouterException.InvalidCredentials
+            }
+        }
         app.probeRouter = { RouterFingerprint.NONE }
         app.network = { NetworkContext.UNKNOWN }   // шлюз эмулятора не должен подменять адрес по умолчанию
         app.ads.consent.formsEnabled = false
@@ -57,6 +65,19 @@ class AppFlowTest {
 
     private fun waitForText(text: String) =
         rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    /** После отказа причина видна у поля пароля, а «Где взять пароль» раскрывается под ней. */
+    @Test fun wrongPasswordIsExplainedNextToTheField() {
+        refuse = true
+        waitForText(s(R.string.password_help))
+        rule.onNode(hasText(s(R.string.field_password)) and hasSetTextAction()).performTextInput("wrong")
+        rule.onNodeWithText(s(R.string.sign_in)).performScrollTo().performClick()
+        waitForText(s(R.string.err_invalid_credentials))
+        // Подсказка раскрылась сама и стоит под ошибкой, а не вместо неё.
+        val error = rule.onNodeWithText(s(R.string.err_invalid_credentials)).fetchSemanticsNode().positionInRoot.y
+        val help = rule.onNodeWithText(s(R.string.password_help_text)).fetchSemanticsNode().positionInRoot.y
+        assertTrue("ошибка выше подсказки", error < help)
+    }
 
     @Test fun demoWalkthrough() {
         waitForText(s(R.string.demo_try))
