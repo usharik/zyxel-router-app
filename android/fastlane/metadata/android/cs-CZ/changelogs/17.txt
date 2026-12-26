@@ -1,0 +1,1 @@
+Přihlašovací obrazovka ještě před zadáním hesla ukáže, zda je router podporován, a vysvětlí, proč neodpovídá. Nová nápověda poradí, kde najít heslo routeru. Aplikace router najde, i když Wi-Fi nemá internet. QR kód Wi-Fi a blokování internetu jsou nyní na Přehledu jako první. Odstranění reklam je spolehlivější: aplikace počká na Google Play a vysvětlí neúspěch.
