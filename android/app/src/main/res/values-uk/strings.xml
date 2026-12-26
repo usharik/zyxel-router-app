@@ -249,6 +249,7 @@
     <string-array name="bytes_units"><item>Б</item><item>КБ</item><item>МБ</item><item>ГБ</item><item>ТБ</item></string-array>
     <string name="share">Поділитися</string>
     <string name="share_wifi">Поділитися мережею %1$s</string>
+    <string name="quick_wifi_qr">QR-код Wi-Fi</string>
     <string name="share_wifi_chooser">Поділитися мережею Wi-Fi</string>
     <string name="share_wifi_unsupported">Мережа з корпоративним захистом (802.1X): за QR-кодом до неї не підключитися.</string>
     <string name="share_wifi_qr_description">QR-код для підключення до %1$s</string>

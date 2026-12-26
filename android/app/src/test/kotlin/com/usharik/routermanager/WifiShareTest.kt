@@ -73,4 +73,14 @@ class WifiShareTest {
         assertEquals("Tom&Jerry", ssid)
         assertEquals("a&b<c", parseWifiCredentials(status, 0, ssid)?.password)
     }
+
+    @Test fun quickShareTakesTheOnlyMainNetwork() {
+        fun net(ssid: String, enabled: Boolean = true, guest: Boolean = false, security: String = "WPA2-Personal", index: Int = 0) =
+            WifiNetwork(ssid, WifiBand.GHZ_5, enabled, "36", security, guest, index)
+        assertEquals("одно имя на двух полосах", 0, quickShareNetwork(listOf(net("Home"), net("Home", index = 1), net("Guest", guest = true)))?.index)
+        assertEquals("выключенная не в счёт", "Home", quickShareNetwork(listOf(net("Old", enabled = false), net("Home")))?.ssid)
+        assertEquals("разные имена — выбирает пользователь", null, quickShareNetwork(listOf(net("Home"), net("Home-5G"))))
+        assertEquals(null, quickShareNetwork(listOf(net("Office", security = "WPA2-Enterprise"))))
+        assertEquals(null, quickShareNetwork(emptyList()))
+    }
 }

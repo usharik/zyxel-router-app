@@ -257,6 +257,7 @@
     <string-array name="bytes_units"><item>B</item><item>KB</item><item>MB</item><item>GB</item><item>TB</item></string-array>
     <string name="share">مشاركة</string>
     <string name="share_wifi">مشاركة الشبكة ⁨%1$s⁩</string>
+    <string name="quick_wifi_qr">رمز QR لشبكة Wi-Fi</string>
     <string name="share_wifi_chooser">مشاركة شبكة Wi-Fi</string>
     <string name="share_wifi_unsupported">تستخدم هذه الشبكة حماية المؤسسات (⁨802.1X⁩): لا يمكن الانضمام إليها برمز QR.</string>
     <string name="share_wifi_qr_description">رمز QR للانضمام إلى ⁨%1$s⁩</string>

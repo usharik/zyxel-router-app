@@ -107,6 +107,28 @@ class AppFlowTest {
         waitForText(s(R.string.sign_in))
     }
 
+    /** С «Обзора» — сразу к QR-коду и к выбору устройств для блокировки. */
+    @Test fun quickActionsLeadStraightToTheTask() {
+        waitForText(s(R.string.demo_try))
+        rule.onNodeWithText(s(R.string.demo_try)).performClick()
+        waitForText(s(R.string.quick_wifi_qr))
+        rule.onNodeWithText(s(R.string.quick_wifi_qr)).performClick()
+        // В демо-данных у основных сетей разные имена: выбирать сеть — на вкладке «Wi-Fi».
+        waitForText("Home-5G")
+        rule.onNode(hasText(s(R.string.tab_overview)) and hasClickAction()).performClick()
+        rule.onNodeWithText(s(R.string.block_internet)).performClick()
+        waitForText(app.getString(R.string.selected_count, 0))
+        // Первое в списке: остальные баннер рекламы может вытеснить за край экрана. Имя приходит после поиска в сети.
+        waitForText("iPhone")
+        rule.onNodeWithText("iPhone", substring = true).performClick()
+        waitForText(app.getString(R.string.selected_count, 1))
+        // Обычное открытие вкладки выбор не включает.
+        rule.onNode(hasText(s(R.string.tab_overview)) and hasClickAction()).performClick()
+        rule.onNode(hasText(s(R.string.tab_devices)) and hasClickAction()).performClick()
+        waitForText("iPhone")
+        assertTrue(rule.onAllNodesWithText(app.getString(R.string.selected_count, 0)).fetchSemanticsNodes().isEmpty())
+    }
+
     /** Обрывы связи в демо-режиме: блок на «Журнале», подробности со строками роутера, список, подсветка записей, «Обзор». */
     @Test fun demoShowsConnectionDrops() {
         waitForText(s(R.string.demo_try))

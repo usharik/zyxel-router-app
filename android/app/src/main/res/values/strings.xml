@@ -241,6 +241,7 @@
     <string-array name="bytes_units"><item>B</item><item>KB</item><item>MB</item><item>GB</item><item>TB</item></string-array>
     <string name="share">Share</string>
     <string name="share_wifi">Share network %1$s</string>
+    <string name="quick_wifi_qr">Wi-Fi QR code</string>
     <string name="share_wifi_chooser">Share Wi-Fi network</string>
     <string name="share_wifi_unsupported">This network uses enterprise (802.1X) security: it can’t be joined with a QR code.</string>
     <string name="share_wifi_qr_description">QR code to join %1$s</string>

@@ -241,6 +241,7 @@
     <string-array name="bytes_units"><item>B</item><item>KB</item><item>MB</item><item>GB</item><item>TB</item></string-array>
     <string name="share">শেয়ার করুন</string>
     <string name="share_wifi">%1$s নেটওয়ার্ক শেয়ার করুন</string>
+    <string name="quick_wifi_qr">Wi-Fi QR কোড</string>
     <string name="share_wifi_chooser">Wi-Fi নেটওয়ার্ক শেয়ার করুন</string>
     <string name="share_wifi_unsupported">এই নেটওয়ার্কে এন্টারপ্রাইজ (802.1X) নিরাপত্তা আছে: QR কোড দিয়ে এতে যুক্ত হওয়া যায় না।</string>
     <string name="share_wifi_qr_description">%1$s-এ যুক্ত হওয়ার QR কোড</string>
