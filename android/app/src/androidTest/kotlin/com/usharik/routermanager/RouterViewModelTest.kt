@@ -47,6 +47,10 @@ class RouterViewModelTest {
         private val demo = DemoRouter()
         override val sessionGeneration get() = logins.get()
         override fun basicInfo() = RouterBasic("VMG8623-T50B", "test", "en")
+        /** Ответ проверки до входа; исключение — роутер не ответил. */
+        @Volatile var identity: () -> RouterIdentity = { RouterIdentity(RouterSupport.YES, basicInfo()) }
+        val identified = AtomicInteger()
+        override fun identify(): RouterIdentity { identified.incrementAndGet(); return identity() }
         override fun login(username: String, password: String, onStep: (LoginStep) -> Unit) {
             onStep(LoginStep.CONNECTING).also { steps += LoginStep.CONNECTING }
             onStep(LoginStep.SIGNING_IN).also { steps += LoginStep.SIGNING_IN }
@@ -356,6 +360,26 @@ class RouterViewModelTest {
         createViewModel()
         waitFor("экран входа") { it.phase == Phase.LOGIN }
         assertEquals("автовход не продлевает блокировку", 0, router.logins.get())
+        waitFor("сказано, сколько ждать") { it.error != null && it.loginRetryAt > android.os.SystemClock.elapsedRealtime() }
+        onMain { vm.submitLogin() }
+        Thread.sleep(200)
+        assertEquals("и кнопка ждёт", 0, router.logins.get())
+    }
+
+    @Test fun lockPausesSignInOnlyForThatRouter() {
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        router.loginError = RouterException.Locked(300)
+        submit()
+        waitFor("блокировка") { it.error != null && !it.busy }
+        assertTrue("кнопка ждёт названное роутером время", vm.state.value.loginRetryAt > android.os.SystemClock.elapsedRealtime() + 290_000)
+        assertTrue("показано, где искать пароль", vm.state.value.passwordTrouble)
+        assertTrue("время — в минутах", waitText(app.resources, 300) in vm.state.value.error!!)
+        val until = vm.state.value.loginRetryAt
+        onMain { vm.setAddress("192.168.1.2") }
+        assertEquals("другой роутер вход не блокировал", 0L, vm.state.value.loginRetryAt)
+        onMain { vm.setAddress(host) }
+        assertEquals("а этот — всё ещё да", until, vm.state.value.loginRetryAt)
     }
 
     @Test fun deletingProfileIsVisibleAndNotRepeated() {
@@ -615,6 +639,55 @@ class RouterViewModelTest {
         submit()
         waitFor("подсказка") { it.hint != null }
         assertEquals(UnreachableHint.NotZyxel("TP-Link"), vm.state.value.hint)
+    }
+
+    private fun openLogin() {
+        CredentialStore(app).address = host
+        createViewModel()
+        waitFor("экран входа") { it.phase == Phase.LOGIN }
+        waitFor("проверка закончена") { it.check != null && it.check != RouterCheck.Checking }
+    }
+
+    @Test fun supportedRouterIsShownBeforeThePassword() {
+        openLogin()
+        assertEquals(RouterCheck.Supported("VMG8623-T50B · test"), vm.state.value.check)
+        assertEquals("пароль не отправлялся", 0, router.logins.get())
+    }
+
+    @Test fun foreignRouterIsShownBeforeThePasswordButDoesNotBlockLogin() {
+        router.identity = { RouterIdentity(RouterSupport.NO, RouterBasic("", "", "")) }
+        httpVendor = RouterVendor.HUAWEI
+        openLogin()
+        assertEquals(RouterCheck.Unsupported(UnreachableHint.NotZyxel("Huawei")), vm.state.value.check)
+        submit()
+        waitFor("войти всё равно можно") { it.phase == Phase.MAIN }
+    }
+
+    @Test fun silentRouterIsCheckedAgainAfterReturn() {
+        phoneNet = NetworkContext(LinkKind.WIFI, "192.168.0.1")
+        router.identity = { throw RouterException.Unreachable }
+        openLogin()
+        assertEquals(RouterCheck.Unknown(UnreachableHint.OtherAddress("192.168.0.1")), vm.state.value.check)
+        // Адрес телефона подставляется кнопкой и до входа.
+        router.identity = { RouterIdentity(RouterSupport.UNKNOWN, RouterBasic("", "", "")) }
+        onMain { vm.useGatewayAddress() }
+        waitFor("новый адрес проверен") { it.address == "192.168.0.1" && it.check == RouterCheck.Unknown(null) }
+        router.identity = { RouterIdentity(RouterSupport.YES, router.basicInfo()) }
+        onMain { vm.recheckRouter() }
+        waitFor("роутер узнан") { it.check is RouterCheck.Supported }
+        val asked = router.identified.get()
+        onMain { vm.recheckRouter() }
+        Thread.sleep(200)
+        assertEquals("узнанный роутер заново не спрашиваем", asked, router.identified.get())
+    }
+
+    @Test fun withoutWifiTheRouterIsNotAsked() {
+        phoneNet = NetworkContext(LinkKind.CELLULAR)
+        openLogin()
+        assertEquals(RouterCheck.Unknown(UnreachableHint.NoWifi), vm.state.value.check)
+        assertEquals(0, router.identified.get())
+        onMain { vm.setAddress("192.168.1") }
+        assertNull("адрес не дописан — проверять нечего", vm.state.value.check)
     }
 
     @Test fun unsupportedRouterIsNamedFriendly() {

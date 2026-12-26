@@ -2,6 +2,7 @@ package com.usharik.routermanager
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import java.net.Inet4Address
 
@@ -21,7 +22,6 @@ fun currentNetwork(context: Context): NetworkContext = runCatching {
     val cm = context.getSystemService(ConnectivityManager::class.java) ?: return NetworkContext.UNKNOWN
     val active = cm.activeNetwork
     val caps = active?.let(cm::getNetworkCapabilities)
-    fun localCaps(c: NetworkCapabilities?) = c != null && (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
     val link = when {
         caps == null -> LinkKind.NONE
         caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> LinkKind.VPN
@@ -31,13 +31,35 @@ fun currentNetwork(context: Context): NetworkContext = runCatching {
         else -> LinkKind.OTHER
     }
     // Шлюз берётся у Wi-Fi или Ethernet, даже если активна VPN или мобильная сеть: роутер — там.
-    val local = active?.takeIf { localCaps(caps) } ?: LocalNetworks.all(context).firstOrNull { localCaps(cm.getNetworkCapabilities(it)) }
+    val local = active?.takeIf { isLocal(caps) } ?: localNetwork(context, cm)
     val gateway = local?.let(cm::getLinkProperties)?.routes
         ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address && !it.gateway!!.isAnyLocalAddress }
         ?.gateway?.hostAddress
         ?.takeIf(RouterClient::isPrivateIPv4)
     NetworkContext(link, gateway)
 }.getOrDefault(NetworkContext.UNKNOWN)
+
+/**
+ * Сама сеть Wi-Fi или Ethernet. У VPN поверх Wi-Fi в свойствах есть и VPN, и Wi-Fi, но шлюза роутера в ней нет:
+ * туннель локальной сетью не считается.
+ */
+private fun isLocal(c: NetworkCapabilities?) = c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+    (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+
+private fun localNetwork(context: Context, cm: ConnectivityManager): Network? =
+    LocalNetworks.all(context).firstOrNull { isLocal(cm.getNetworkCapabilities(it)) }
+
+/**
+ * Сеть, через которую надо обращаться к роутеру, если Android сам пошёл бы не туда: телефон в Wi-Fi, но основной
+ * выбрана мобильная сеть (у Wi-Fi нет интернета или он слабый). Запрос к 192.168.x.x уходил бы оператору и кончался
+ * тайм-аутом. null — обычный путь: основная сеть и есть Wi-Fi, другой нет, или включён VPN (обойти его система может
+ * и не дать, а многие VPN сами пропускают локальные адреса).
+ */
+internal fun routeToRouter(context: Context): Network? = runCatching {
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
+    val caps = cm.activeNetwork?.let(cm::getNetworkCapabilities)
+    if (isLocal(caps) || caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) null else localNetwork(context, cm)
+}.getOrNull()
 
 /** Подсказка под ошибкой «роутер недоступен»: что, судя по сети телефона, вероятнее всего не так. */
 sealed interface UnreachableHint {
@@ -55,6 +77,13 @@ sealed interface UnreachableHint {
     data class NotZyxel(val vendor: String) : UnreachableHint
     /** По адресу отвечает Zyxel, но только по HTTP: доступ по HTTPS из локальной сети выключен или прошивка старая. */
     data object ZyxelHttpOnly : UnreachableHint
+    /** HTTPS по адресу есть, но защищённое соединение не устанавливается: у прошивки устаревшее шифрование. */
+    data object OldTls : UnreachableHint
+    /**
+     * Роутер телефона не пускает на свою страницу ни по HTTPS, ни по HTTP: так бывает в гостевой сети, за повторителем
+     * и при раздаче интернета с другого телефона.
+     */
+    data object SettingsClosed : UnreachableHint
     /** Веб-интерфейс по адресу есть, но не такой, как у поддерживаемых моделей; [name] — модель или производитель, если узнали. */
     data class Unsupported(val name: String?) : UnreachableHint
 }
@@ -78,15 +107,51 @@ internal fun unreachableHint(address: String, net: NetworkContext): UnreachableH
 internal fun needsWifiBeforeLogin(address: String, net: NetworkContext): Boolean =
     net.gateway == null && (net.link == LinkKind.CELLULAR || net.link == LinkKind.NONE) && RouterClient.isPrivateIPv4(RouterClient.hostOf(address))
 
+/** Почему роутер не ответил — код для аналитики (параметр `cause`), без адресов. */
+internal enum class UnreachableCause(val code: String) {
+    NO_WIFI("no_wifi"), VPN("vpn"), OTHER_ADDRESS("other_address"),
+    /** HTTPS отвечает, но рукопожатие TLS не проходит. */
+    TLS("tls"),
+    /** Порт HTTPS закрыт, а по HTTP страница есть: чаще всего чужой или старый роутер. */
+    HTTP_ONLY("http_only"),
+    /** По HTTP страница есть, а HTTPS молчит. */
+    HTTPS_TIMEOUT("https_timeout"),
+    /** Устройство на месте, но оба порта закрыты: повторитель, точка доступа, раздача с телефона. */
+    CLOSED("closed"),
+    /** Не отвечает ничего: гостевая сеть, изоляция клиентов или по адресу никого нет. */
+    SILENT("silent"),
+    UNKNOWN("unknown"),
+}
+
+/** Причина по тому, что знает телефон ([hint]), по ошибке HTTPS ([io], см. [RouterClient.ioErrorKind]) и отпечатку. */
+internal fun unreachableCause(hint: UnreachableHint?, io: String, fingerprint: RouterFingerprint?): UnreachableCause {
+    // У клиента вид ошибки часто теряется («connect» без кода): точнее его видит сырой сокет отпечатка.
+    val https = fingerprint?.httpsError?.ifEmpty { null } ?: io
+    return when {
+        hint == UnreachableHint.NoWifi -> UnreachableCause.NO_WIFI
+        hint == UnreachableHint.Vpn -> UnreachableCause.VPN
+        hint is UnreachableHint.OtherAddress -> UnreachableCause.OTHER_ADDRESS
+        io.startsWith("tls") || https.startsWith("tls") -> UnreachableCause.TLS
+        fingerprint == null -> UnreachableCause.UNKNOWN
+        fingerprint.httpStatus != 0 -> if (https == "timeout") UnreachableCause.HTTPS_TIMEOUT else UnreachableCause.HTTP_ONLY
+        https == "refused" || https == "connect" -> UnreachableCause.CLOSED
+        https == "timeout" || https == "no_route" -> UnreachableCause.SILENT
+        else -> UnreachableCause.UNKNOWN
+    }
+}
+
 /**
- * Уточнение подсказки по ответу на HTTP (порт 80) по тому же адресу. Меняются только подсказки «не отвечает» и
- * «общая»: про другой адрес, VPN и отсутствие Wi-Fi телефон знает точнее.
+ * Уточнение подсказки по ответу на HTTP (порт 80) по тому же адресу и по причине. Меняются только подсказки
+ * «не отвечает» и «общая»: про другой адрес, VPN и отсутствие Wi-Fi телефон знает точнее.
  */
-internal fun refineHint(hint: UnreachableHint, vendor: RouterVendor): UnreachableHint {
+internal fun refineHint(hint: UnreachableHint, vendor: RouterVendor, cause: UnreachableCause = UnreachableCause.UNKNOWN): UnreachableHint {
     if (hint != UnreachableHint.NotResponding && hint != UnreachableHint.Generic) return hint
     return when {
+        vendor.display != null && vendor != RouterVendor.ZYXEL -> UnreachableHint.NotZyxel(vendor.display)
+        cause == UnreachableCause.TLS -> UnreachableHint.OldTls
         vendor == RouterVendor.ZYXEL -> UnreachableHint.ZyxelHttpOnly
-        vendor.display != null -> UnreachableHint.NotZyxel(vendor.display)
+        // Только если адрес — точно роутер телефона: иначе вероятнее опечатка в адресе, о ней говорит «общая» подсказка.
+        hint == UnreachableHint.NotResponding && (cause == UnreachableCause.CLOSED || cause == UnreachableCause.SILENT) -> UnreachableHint.SettingsClosed
         else -> hint
     }
 }
@@ -100,6 +165,8 @@ internal fun UnreachableHint.code(): String = when (this) {
     UnreachableHint.Generic -> "generic"
     is UnreachableHint.NotZyxel -> "not_zyxel"
     UnreachableHint.ZyxelHttpOnly -> "zyxel_http_only"
+    UnreachableHint.OldTls -> "old_tls"
+    UnreachableHint.SettingsClosed -> "settings_closed"
     is UnreachableHint.Unsupported -> "unsupported"
 }
 
@@ -174,6 +241,17 @@ enum class RouterVendor(val code: String, val display: String?, vararg val marke
             return entries.firstOrNull { v -> v.markers.any { marker -> containsWord(text, marker) } } ?: UNKNOWN
         }
 
+        /** Производитель по обозначению модели, если страница его не назвала: только серии, которые ни с кем не спутать. */
+        fun ofModel(model: String): RouterVendor? = when {
+            HUAWEI_ONT.containsMatchIn(model) -> HUAWEI
+            TPLINK_ROUTER.containsMatchIn(model) -> TPLINK
+            else -> null
+        }
+
+        /** Оптические терминалы Huawei: HG8145X6, HS8145C5, EG8145V5 (HG6… не берём: их делает и FiberHome). */
+        private val HUAWEI_ONT = Regex("""^(?:HG8|HS8|EG8)\d{3}""")
+        private val TPLINK_ROUTER = Regex("""^(?:TL-W|TD-W|TL-MR)""")
+
         /** Метка как отдельное слово: «zte» не должно находиться в «gazette», «avm» — в «javmail». */
         private fun containsWord(text: String, marker: String): Boolean {
             var from = 0
@@ -188,6 +266,31 @@ enum class RouterVendor(val code: String, val display: String?, vararg val marke
         }
     }
 }
+
+/** Что известно о роутере до входа, без пароля: экран входа показывает это сразу. Вход не блокирует ни один ответ. */
+sealed interface RouterCheck {
+    data object Checking : RouterCheck
+    /** Отвечает как поддерживаемые Zyxel; [name] — модель и прошивка, пусто — не назвался. */
+    data class Supported(val name: String) : RouterCheck
+    /** По адресу другой производитель или незнакомый веб-интерфейс. */
+    data class Unsupported(override val hint: UnreachableHint) : RouterCheck
+    /** Не удалось определить; [hint] — что проверить, если это понятно. */
+    data class Unknown(override val hint: UnreachableHint?) : RouterCheck
+
+    val hint: UnreachableHint? get() = null
+}
+
+/** Итог проверки для аналитики. */
+internal fun RouterCheck.code(): String = when (this) {
+    RouterCheck.Checking -> "checking"
+    is RouterCheck.Supported -> "supported"
+    is RouterCheck.Unsupported -> "unsupported"
+    is RouterCheck.Unknown -> "unknown"
+}
+
+/** Подсказка к молчащему адресу → итог проверки: чужой производитель — «не поддерживается», остальное — «не определить». */
+internal fun checkOfUnreachable(hint: UnreachableHint): RouterCheck =
+    if (hint is UnreachableHint.NotZyxel) RouterCheck.Unsupported(hint) else RouterCheck.Unknown(hint)
 
 /** Совпадает ли введённый адрес с роутером телефона — для аналитики, без самих адресов. */
 internal fun gatewayMatch(address: String, net: NetworkContext): String = when (net.gateway) {
@@ -208,6 +311,9 @@ internal fun loginCooldownMs(failures: Int): Long = when {
     failures == 4 -> 30_000
     else -> 60_000
 }
+
+/** Сколько ждать после блокировки входа роутером: сколько он назвал, а если не назвал или назвал нелепое — минуту или час. */
+internal fun lockSeconds(reported: Int): Int = if (reported <= 0) 60 else reported.coerceAtMost(3600)
 
 /**
  * Отказ, после которого пароль мог дойти до роутера: такие отказы подряд включают паузу. «Недоступен» и смена

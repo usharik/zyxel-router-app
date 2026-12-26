@@ -3,13 +3,18 @@
 <resources>
     <string name="app_name">Router Manager for Zyxel</string>
     <string name="connecting">Connecting to the router…</string>
-    <string name="router_not_found">Router not found yet</string>
     <string name="field_address">Router address</string>
     <string name="field_user">User name</string>
     <string name="field_password">Password</string>
     <string name="hide_password">Hide password</string>
     <string name="show_password">Show password</string>
     <string name="remember_password">Remember password</string>
+    <string name="password_help">Where do I find the password?</string>
+    <string name="password_help_text">Look at the label on the bottom or back of the router. You need the password for the router’s settings: it is printed next to the user name (usually admin). The Wi-Fi password, the one you use to connect phones, is a different one.</string>
+    <string name="password_help_sample">Example of a label; yours may look different</string>
+    <string name="password_help_needed">Enter this one here</string>
+    <string name="password_help_wifi">Only for Wi-Fi, won’t work here</string>
+    <string name="password_help_changed">If the password from the label doesn’t work, it was changed during setup or by your internet provider. Ask whoever set up the router, or the provider.</string>
     <string name="trust_new_certificate">Trust the new certificate</string>
     <string name="sign_in">Sign in</string>
     <string name="tab_overview">Overview</string>
@@ -19,6 +24,9 @@
     <string name="tab_routes">Routes</string>
     <string name="tab_log">Log</string>
     <string name="play_unavailable">Google Play is unavailable right now. Try again later.</string>
+    <string name="purchase_loading">Asking Google Play for the price…</string>
+    <string name="purchase_billing_unavailable">Google Play can’t take payments on this phone or for this account. Check your account and payment methods in Google Play.</string>
+    <string name="purchase_no_product">Google Play doesn’t offer this purchase for your account right now. Try again later.</string>
     <string name="refresh">Refresh</string>
     <string name="more_options">More options</string>
     <string name="menu_copy_diagnostics">Copy diagnostics without personal data</string>
@@ -198,7 +206,7 @@
     <string name="log_empty">No entries</string>
     <string name="err_bad_address">Enter the router\'s local IP address, for example 192.168.1.1.</string>
     <string name="err_invalid_credentials">Wrong user name or password. This is the password of the router itself, not of the Wi-Fi network; it is often printed on the router’s label.</string>
-    <string name="err_locked">The router has temporarily blocked sign-in. Wait %1$d s.</string>
+    <string name="err_locked">The router has blocked sign-in for a while after several wrong passwords. Try again in %1$s. Trying earlier can extend the block; meanwhile, check the password on the router’s label.</string>
     <string name="err_session_expired">Session expired. Sign in again.</string>
     <string name="err_session_refreshed">The session was renewed. Repeat the action.</string>
     <string name="err_unreachable">The router is unreachable. Check that you are connected to its network.</string>
@@ -233,6 +241,7 @@
     <string-array name="bytes_units"><item>B</item><item>KB</item><item>MB</item><item>GB</item><item>TB</item></string-array>
     <string name="share">Share</string>
     <string name="share_wifi">Share network %1$s</string>
+    <string name="quick_wifi_qr">Wi-Fi QR code</string>
     <string name="share_wifi_chooser">Share Wi-Fi network</string>
     <string name="share_wifi_unsupported">This network uses enterprise (802.1X) security: it can’t be joined with a QR code.</string>
     <string name="share_wifi_qr_description">QR code to join %1$s</string>
@@ -370,6 +379,12 @@
     <string name="hint_open_wifi_settings">Open Wi-Fi settings</string>
     <string name="hint_not_zyxel">The device at this address looks like a %1$s router. The app works only with Zyxel routers. If your Zyxel is a separate device, enter its address.</string>
     <string name="hint_zyxel_http_only">The Zyxel router at %1$s answers only over HTTP, but the app needs HTTPS. Turn on HTTPS access from the local network in the router\'s remote management settings or update its firmware.</string>
+    <string name="check_running">Checking the router…</string>
+    <string name="check_supported">This router is supported</string>
+    <string name="check_unknown">Couldn’t identify the router. You can still try to sign in.</string>
+    <string name="check_again">Check again</string>
+    <string name="hint_old_tls">The router at %1$s answers, but a secure connection can’t be established: its firmware probably uses outdated encryption. Update the router’s firmware and try again.</string>
+    <string name="hint_settings_closed">The router at %1$s doesn’t open its settings to this phone. This happens on a guest network, behind a Wi-Fi repeater or on another phone’s hotspot. Connect to the main Wi-Fi network of your Zyxel router or enter its address.</string>
     <string name="hint_enter_address">Enter another address</string>
     <string name="hint_supported_routers">Which routers are supported</string>
     <string name="supported_routers_text">Zyxel routers whose web interface opens at https://address: VMG, EMG, EX, DX, PX, NR and EE series. Confirmed: EMG3525-T50B/T50C, EX3300-T0, EX5601-T1, DX3301-T0, EE3100-00, NR5103EV3, PX3321-T1, VMG3927-T50K, VMG8623-T50B, VMG8825-T50. Keenetic routers (formerly ZyXEL Keenetic) are not supported.</string>

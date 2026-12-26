@@ -13,7 +13,14 @@ class ZyxelApp : Application() {
      * Как ViewModel подключается к роутеру. Инструментальные тесты подменяют его до запуска Activity, чтобы
      * не обращаться к настоящему роутеру в сети эмулятора.
      */
-    @Volatile var connectRouter: (address: String, pins: CertificatePins) -> RouterApi = ::RouterClient
+    @Volatile var connectRouter: (address: String, pins: CertificatePins) -> RouterApi = { address, pins ->
+        RouterClient(address, pins) { url -> routeToRouter(this)?.openConnection(url) ?: url.openConnection() }
+    }
+
+    /** Что за устройство отвечает на адресе, если это не поддерживаемый роутер; тесты подменяют, чтобы не ходить в сеть. */
+    @Volatile var probeRouter: (address: String) -> RouterFingerprint = { address ->
+        fingerprintRouter(address, bind = { socket -> routeToRouter(this)?.bindSocket(socket) })
+    }
 
     /** Сеть телефона для экрана входа; тесты подменяют, чтобы шлюз эмулятора не менял адрес по умолчанию. */
     @Volatile var network: () -> NetworkContext = { currentNetwork(this) }

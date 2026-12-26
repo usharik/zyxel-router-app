@@ -50,6 +50,13 @@ class LoginTroubleTest {
         assertEquals(60_000L, loginCooldownMs(100))
     }
 
+    @Test fun lockTimeIsSane() {
+        assertEquals("роутер не назвал время", 60, lockSeconds(0))
+        assertEquals(45, lockSeconds(45))
+        assertEquals(300, lockSeconds(300))
+        assertEquals(3600, lockSeconds(300_000))
+    }
+
     @Test fun onlyRefusalsAfterSendingPasswordCount() {
         assertTrue(countsTowardsCooldown(RouterException.DataRefused(504)))
         assertTrue(countsTowardsCooldown(RouterException.InvalidCredentials))
@@ -118,12 +125,12 @@ class LoginTroubleTest {
             "HTTP/1.1 200 OK\r\nServer: lighttpd/1.4.59 (Linux)\r\n\r\n<html><title>TL-WR840N</title><p>MAC 001122AABBCC, SN 2219512003456</p>",
             null, null,
         )
-        assertEquals(RouterVendor.UNKNOWN, tplink.vendor)   // «TL-WR840N» — модель, но не метка производителя
+        assertEquals("производитель — по обозначению модели", RouterVendor.TPLINK, tplink.vendor)
         assertEquals("TL-WR840N", tplink.model)
         assertEquals("lighttpd/1.4.59", tplink.server)
         assertEquals(200, tplink.httpStatus)
         assertEquals(0, tplink.httpsStatus)
-        assertEquals("TL-WR840N", tplink.displayName)
+        assertEquals("TP-Link TL-WR840N", tplink.displayName)
 
         // Модель из переменной страницы, производитель — из сертификата; тело страницы целиком не просматривается.
         val huawei = RouterFingerprint.of(null, "HTTP/1.1 200 OK\r\n\r\n<script>var ProductName = 'HG8245H';</script>", "CN=ont.home,O=Huawei Technologies")
@@ -167,6 +174,82 @@ class LoginTroubleTest {
         assertEquals(UnreachableHint.OtherAddress("10.0.0.1"), refineHint(UnreachableHint.OtherAddress("10.0.0.1"), RouterVendor.TPLINK))
         assertEquals("not_zyxel", UnreachableHint.NotZyxel("TP-Link").code())
         assertEquals("zyxel_http_only", UnreachableHint.ZyxelHttpOnly.code())
+    }
+
+    @Test fun vendorByModelOnlyForUnmistakableSeries() {
+        assertEquals(RouterVendor.HUAWEI, RouterVendor.ofModel("HG8145X6"))
+        assertEquals(RouterVendor.HUAWEI, RouterVendor.ofModel("HS8145C5"))
+        assertEquals("HG6… делает и FiberHome", null, RouterVendor.ofModel("HG6145F"))
+        assertEquals(null, RouterVendor.ofModel("P-660HN-51"))
+    }
+
+    @Test fun causeOfSilence() {
+        val fp = RouterFingerprint.NONE
+        val here = UnreachableHint.NotResponding
+        assertEquals(UnreachableCause.NO_WIFI, unreachableCause(UnreachableHint.NoWifi, "timeout", null))
+        assertEquals(UnreachableCause.VPN, unreachableCause(UnreachableHint.Vpn, "timeout", null))
+        assertEquals(UnreachableCause.OTHER_ADDRESS, unreachableCause(UnreachableHint.OtherAddress("10.0.0.1"), "timeout", null))
+        assertEquals(UnreachableCause.TLS, unreachableCause(here, "tls_handshake", fp.copy(httpStatus = 200, httpsError = "tls")))
+        // Клиент видит только «connect», сырой сокет — что порт закрыт.
+        assertEquals(UnreachableCause.HTTP_ONLY, unreachableCause(here, "connect", fp.copy(httpStatus = 200, httpsError = "refused")))
+        assertEquals(UnreachableCause.HTTPS_TIMEOUT, unreachableCause(here, "timeout", fp.copy(httpStatus = 200, httpsError = "timeout")))
+        assertEquals(UnreachableCause.CLOSED, unreachableCause(here, "connect", fp.copy(httpError = "refused", httpsError = "refused")))
+        assertEquals(UnreachableCause.SILENT, unreachableCause(here, "timeout", fp.copy(httpError = "timeout", httpsError = "timeout")))
+        assertEquals(UnreachableCause.UNKNOWN, unreachableCause(here, "", null))
+        assertEquals("коды разные", UnreachableCause.entries.size, UnreachableCause.entries.map { it.code }.toSet().size)
+    }
+
+    @Test fun causeRefinesHint() {
+        val here = UnreachableHint.NotResponding
+        assertEquals(UnreachableHint.SettingsClosed, refineHint(here, RouterVendor.NO_ANSWER, UnreachableCause.SILENT))
+        assertEquals(UnreachableHint.SettingsClosed, refineHint(here, RouterVendor.NO_ANSWER, UnreachableCause.CLOSED))
+        assertEquals("шлюз неизвестен — вероятнее ошибка в адресе", UnreachableHint.Generic, refineHint(UnreachableHint.Generic, RouterVendor.NO_ANSWER, UnreachableCause.SILENT))
+        assertEquals("у Zyxel есть HTTPS, но старый: включать его незачем", UnreachableHint.OldTls, refineHint(here, RouterVendor.ZYXEL, UnreachableCause.TLS))
+        assertEquals("чужому роутеру обновление не поможет", UnreachableHint.NotZyxel("Keenetic"), refineHint(here, RouterVendor.KEENETIC, UnreachableCause.TLS))
+        assertEquals(here, refineHint(here, RouterVendor.UNKNOWN, UnreachableCause.HTTP_ONLY))
+        assertEquals("old_tls", UnreachableHint.OldTls.code())
+        assertEquals("settings_closed", UnreachableHint.SettingsClosed.code())
+    }
+
+    @Test fun onlyForeignVendorMeansUnsupported() {
+        assertEquals("unsupported", checkOfUnreachable(UnreachableHint.NotZyxel("ASUS")).code())
+        assertEquals("unknown", checkOfUnreachable(UnreachableHint.ZyxelHttpOnly).code())
+        assertEquals("unknown", checkOfUnreachable(UnreachableHint.SettingsClosed).code())
+    }
+
+    /** Роутер только с HTTP: на порту 80 — [api] или чужая страница, порт HTTPS закрыт. */
+    private fun httpOnlyRouter(api: String?, check: (RouterFingerprint) -> Unit) {
+        val closed = java.net.ServerSocket(0).use { it.localPort }
+        java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress()).use { server ->
+            val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+            Thread {
+                runCatching {
+                    while (true) server.accept().use { s ->
+                        val request = ByteArray(1024).let { String(it, 0, s.getInputStream().read(it)) }.lines().first()
+                        asked += request
+                        val body = if ("getBasicInformation" in request) api else "<title>Welcome</title>"
+                        s.getOutputStream().write((if (body == null) "HTTP/1.1 404 Not Found\r\n\r\n" else "HTTP/1.1 200 OK\r\n\r\n$body").toByteArray())
+                    }
+                }
+            }.apply { isDaemon = true }.start()
+            check(fingerprintRouter("127.0.0.1:$closed", httpPort = server.localPort))
+            assertTrue("только GET без входа: $asked", asked.all { it.startsWith("GET / ") || it.startsWith("GET /getBasicInformation ") })
+        }
+    }
+
+    @Test fun zyxelApiOverHttpIsNoticed() {
+        httpOnlyRouter("""{"ModelName":"VMG1312-T20B"}""") {
+            assertEquals(true, it.zyxelApiOverHttp)
+            assertEquals(RouterVendor.ZYXEL, it.vendor)
+            assertEquals("VMG1312-T20B", it.model)
+            assertEquals("refused", it.httpsError)
+            assertEquals("yes", it.params()["fp_http_api"])
+            assertEquals("refused", it.params()["fp_https_io"])
+        }
+        httpOnlyRouter(null) {
+            assertEquals(false, it.zyxelApiOverHttp)
+            assertEquals(RouterVendor.UNKNOWN, it.vendor)
+        }
     }
 
     @Test fun httpExchangeReturnsAnyStatus() {

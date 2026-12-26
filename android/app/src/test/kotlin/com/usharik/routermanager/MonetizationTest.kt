@@ -1,5 +1,6 @@
 package com.usharik.routermanager
 
+import com.android.billingclient.api.BillingClient.BillingResponseCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,6 +11,22 @@ class MonetizationTest {
     private val t0 = 1_800_000_000_000L
     /** Пользователь, у которого льготный период уже прошёл. */
     private val regular = AdPacingState(firstLaunchAt = t0 - 2 * day, sessions = 10)
+
+    @Test fun purchaseProblemsLeadToDifferentAdvice() {
+        assertEquals(PurchaseProblem.BILLING_UNAVAILABLE, RemoveAdsLoading.problem(BillingResponseCode.BILLING_UNAVAILABLE))
+        assertEquals(PurchaseProblem.BILLING_UNAVAILABLE, RemoveAdsLoading.problem(BillingResponseCode.FEATURE_NOT_SUPPORTED))
+        assertEquals(PurchaseProblem.NO_PRODUCT, RemoveAdsLoading.problem(BillingResponseCode.ITEM_UNAVAILABLE))
+        for (code in listOf(null, BillingResponseCode.NETWORK_ERROR, BillingResponseCode.SERVICE_UNAVAILABLE, BillingResponseCode.SERVICE_DISCONNECTED, BillingResponseCode.ERROR))
+            assertEquals("код $code", PurchaseProblem.PLAY_ERROR, RemoveAdsLoading.problem(code))
+    }
+
+    @Test fun priceIsRetriedAFewTimesThenLeftAlone() {
+        val delays = generateSequence(1) { it + 1 }.map(RemoveAdsLoading::retryDelayMs).takeWhile { it != null }.map { it!! }.toList()
+        assertEquals(3, delays.size)
+        assertEquals("паузы растут", delays.sorted(), delays)
+        assertEquals(null, RemoveAdsLoading.retryDelayMs(100))
+        assertTrue("пока пользователь ждёт, успеваем повторить", RemoveAdsLoading.BUY_RETRY_MS * 3 < RemoveAdsLoading.BUY_TIMEOUT_MS)
+    }
 
     @Test fun noInterstitialDuringFirstDay() {
         val fresh = AdPacing.launched(AdPacingState(), t0)
